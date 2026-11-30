@@ -165,6 +165,16 @@ export async function ensureConsumer(handler: (subject: string, payload: unknown
         continue;
       }
 
+      log.info("event received from NATS", {
+        subject,
+        stream: NATS_EVENTS_STREAM,
+        consumer: NATS_CONSUMER,
+        sequence: message.seq,
+        redelivered: message.redelivered,
+        delivery_count: message.info.deliveryCount,
+        bytes: message.data.length,
+      });
+
       try {
         await handler(subject, payload);
         message.ack();

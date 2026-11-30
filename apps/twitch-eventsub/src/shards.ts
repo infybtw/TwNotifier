@@ -514,6 +514,14 @@ function connect(
           case "notification": {
             const messageId = msg.metadata?.message_id ?? randomUUID();
             const subscriptionType = msg.payload?.subscription?.type;
+            log.info("Twitch event received", {
+              transport: "conduit",
+              message_id: messageId,
+              subscription_type: subscriptionType,
+              broadcaster_user_id: msg.payload?.event?.broadcaster_user_id,
+              event_id: msg.payload?.event?.id,
+              shard_id: msg.payload?.event?.shard_id,
+            });
 
             // Conduit shard health is transport-local and never leaves the service.
             if (subscriptionType === "conduit.shard.disabled") {

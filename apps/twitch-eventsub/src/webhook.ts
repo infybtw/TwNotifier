@@ -41,8 +41,6 @@ export async function handleTwitchWebhook({
     return { status: 403, body: "Invalid signature" };
   }
 
-  log.info("Twitch webhook signature verified", { messageId, messageType });
-
   switch (messageType) {
     case "webhook_callback_verification": {
       const payload = JSON.parse(rawBody);
@@ -54,6 +52,13 @@ export async function handleTwitchWebhook({
 
     case "notification": {
       const payload = JSON.parse(rawBody);
+      log.info("Twitch event received", {
+        transport: "webhook",
+        message_id: messageId,
+        subscription_type: payload.subscription?.type,
+        broadcaster_user_id: payload.event?.broadcaster_user_id,
+        event_id: payload.event?.id,
+      });
       if (!beginEventMessage(messageId)) {
         log.warn("Duplicate Twitch webhook notification skipped", {
           messageId,
@@ -61,9 +66,6 @@ export async function handleTwitchWebhook({
         });
         return { status: 200, body: "" };
       }
-      log.info("Twitch webhook notification", {
-        subscriptionType: payload.subscription?.type,
-      });
       try {
         await publishTwitchNotification(messageId, payload);
       } catch (err) {

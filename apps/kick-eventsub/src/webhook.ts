@@ -36,13 +36,37 @@ export async function handleKickWebhook({
     return { status: 401, body: { error: "Invalid signature" } };
   }
 
+  let payload: unknown;
+  try {
+    payload = JSON.parse(rawBody);
+  } catch (err) {
+    log.error("invalid Kick webhook payload", {
+      message_id: messageId,
+      event_type: eventType,
+      error_message: err instanceof Error ? err.message : String(err),
+    });
+    throw err;
+  }
+
+  const eventPayload = payload as {
+    broadcaster?: { user_id?: number; channel_slug?: string };
+    is_live?: boolean;
+  };
+  log.info("Kick event received", {
+    transport: "webhook",
+    message_id: messageId,
+    event_type: eventType,
+    broadcaster_user_id: eventPayload?.broadcaster?.user_id,
+    channel_slug: eventPayload?.broadcaster?.channel_slug,
+    is_live: eventPayload?.is_live,
+  });
+
   if (!beginEventMessage(messageId)) {
     log.warn("duplicate Kick webhook skipped", { messageId, eventType });
     return { status: 200, body: { ok: true } };
   }
 
   try {
-    const payload = JSON.parse(rawBody);
     await publishKickNotification(messageId, eventType, payload);
   } catch (err) {
     // Release the id so Kick's retry is processed instead of being swallowed.

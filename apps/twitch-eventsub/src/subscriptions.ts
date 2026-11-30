@@ -55,17 +55,21 @@ export async function subscribeToChannelOnline(broadcasterId: number, broadcaste
   });
 
   const data = await res.json();
+  const created = data.data?.[0];
 
   if (res.status === 202) {
-    log.info("subscribed to event", {
+    log.info("subscription created", {
       type: subscription.type,
       broadcaster_id: broadcasterId,
       broadcaster_name: broadcaster_name,
       transport: TWITCH_EVENT_TRANSPORT,
+      subscription_id: created?.id,
+      subscription_status: created?.status,
+      version: created?.version,
     });
     return 202;
   } else if (data.status === 409) {
-    log.info("allready subscribed", {
+    log.info("subscription already exists", {
       type: subscription.type,
       broadcaster_id: broadcasterId,
       broadcaster_name: broadcaster_name,
@@ -128,16 +132,20 @@ export async function subscribeToChannelOffline(broadcasterId: number, broadcast
   });
 
   const data = await res.json();
+  const created = data.data?.[0];
   if (res.status === 202) {
-    log.info("subscribed to event", {
+    log.info("subscription created", {
       type: subscription.type,
       broadcaster_id: broadcasterId,
       broadcaster_name: broadcaster_name,
       transport: TWITCH_EVENT_TRANSPORT,
+      subscription_id: created?.id,
+      subscription_status: created?.status,
+      version: created?.version,
     });
     return 202;
   } else if (data.status === 409) {
-    log.info("allready subscribed", {
+    log.info("subscription already exists", {
       type: subscription.type,
       broadcaster_id: broadcasterId,
       broadcaster_name: broadcaster_name,
@@ -189,9 +197,16 @@ export async function subscribeToChannelUpdate(broadcasterId: number, broadcaste
     body: JSON.stringify({ ...subscription, transport: getTransport() }),
   });
   const data = await res.json();
+  const created = data.data?.[0];
   if (res.status === 202 || data.status === 409) {
-    log.info(res.status === 202 ? "subscribed to event" : "already subscribed", {
-      type: subscription.type, broadcaster_id: broadcasterId, broadcaster_name, transport: TWITCH_EVENT_TRANSPORT,
+    log.info(res.status === 202 ? "subscription created" : "subscription already exists", {
+      type: subscription.type,
+      broadcaster_id: broadcasterId,
+      broadcaster_name,
+      transport: TWITCH_EVENT_TRANSPORT,
+      subscription_id: created?.id,
+      subscription_status: created?.status,
+      version: created?.version,
     });
     return res.status === 202 ? 202 : 409;
   }
@@ -287,12 +302,20 @@ export async function subscribeToShardDisabled(conduitId: string = CONDUIT_ID, r
   });
 
   const data = await res.json().catch(() => ({}));
+  const created = data.data?.[0];
   if (res.status === 202) {
-    log.info("subscribed to event", { type: "conduit.shard.disabled", transport: TWITCH_EVENT_TRANSPORT });
+    log.info("subscription created", {
+      type: "conduit.shard.disabled",
+      conduit_id: conduitId,
+      transport: TWITCH_EVENT_TRANSPORT,
+      subscription_id: created?.id,
+      subscription_status: created?.status,
+      version: created?.version,
+    });
     return 202;
   }
   if (data?.status === 409 || res.status === 409) {
-    log.info("already subscribed", { type: "conduit.shard.disabled", transport: TWITCH_EVENT_TRANSPORT });
+    log.info("subscription already exists", { type: "conduit.shard.disabled", conduit_id: conduitId, transport: TWITCH_EVENT_TRANSPORT });
     return 409;
   }
   if (res.status === 401 && retry) {

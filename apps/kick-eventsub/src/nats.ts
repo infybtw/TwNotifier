@@ -91,9 +91,24 @@ async function ensureEventStream(): Promise<void> {
 }
 
 /** Publish to the shared JetStream event stream. */
-export async function publishEvent(subject: string, payload: unknown, messageId: string): Promise<void> {
+export async function publishEvent(
+  subject: string,
+  payload: unknown,
+  messageId: string,
+  context: Record<string, unknown> = {},
+): Promise<void> {
   if (!jetstream) throw new Error("JetStream is not ready");
-  await jetstream.publish(subject, encode(payload), { msgID: messageId });
+  const data = encode(payload);
+  const ack = await jetstream.publish(subject, data, { msgID: messageId });
+  log.info("event published to NATS", {
+    ...context,
+    subject,
+    message_id: messageId,
+    stream: ack.stream,
+    sequence: ack.seq,
+    duplicate: ack.duplicate,
+    bytes: data.length,
+  });
 }
 
 export type RpcHandler = (payload: any) => Promise<unknown>;

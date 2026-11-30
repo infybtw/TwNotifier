@@ -48,12 +48,24 @@ const KICK_SUBJECT = `${EVENTS_SUBJECT_PREFIX}.kick`;
 export async function handleProviderEvent(subject: string, rawPayload: unknown): Promise<void> {
   if (subject === TWITCH_RECONNECT_SUBJECT) {
     const envelope = rawPayload as TwitchReconnectEnvelope;
+    log.info("Twitch reconnect event received", {
+      subject,
+      reason: envelope.record.reason,
+      status: envelope.record.status,
+      attempt: envelope.record.attempt,
+    });
     await insertEventSubReconnect(envelope.record);
     return;
   }
 
   if (subject === TWITCH_REVOCATION_SUBJECT) {
     const envelope = rawPayload as TwitchRevocationEnvelope;
+    log.info("Twitch revocation event received", {
+      subject,
+      message_id: envelope.messageId,
+      subscription_type: envelope.subscription?.type,
+      broadcaster_user_id: envelope.subscription?.condition?.broadcaster_user_id,
+    });
     const key = `twitch:${envelope.messageId}`;
     if (!beginEventMessage(key)) return;
     try {
@@ -68,6 +80,14 @@ export async function handleProviderEvent(subject: string, rawPayload: unknown):
 
   if (subject === TWITCH_SUBJECT) {
     const envelope = rawPayload as TwitchNotificationEnvelope;
+    log.info("Twitch event received", {
+      subject,
+      message_id: envelope.messageId,
+      received_at: envelope.receivedAt,
+      subscription_type: envelope.payload?.subscription?.type,
+      broadcaster_user_id: envelope.payload?.event?.broadcaster_user_id,
+      event_id: envelope.payload?.event?.id,
+    });
     const key = `twitch:${envelope.messageId}`;
     if (!beginEventMessage(key)) {
       log.warn("duplicate Twitch event skipped", { message_id: envelope.messageId });
@@ -85,6 +105,14 @@ export async function handleProviderEvent(subject: string, rawPayload: unknown):
 
   if (subject === KICK_SUBJECT) {
     const envelope = rawPayload as KickNotificationEnvelope;
+    log.info("Kick event received", {
+      subject,
+      message_id: envelope.messageId,
+      received_at: envelope.receivedAt,
+      event_type: envelope.eventType,
+      broadcaster_user_id: envelope.payload?.broadcaster?.user_id,
+      channel_slug: envelope.payload?.broadcaster?.channel_slug,
+    });
     const key = `kick:${envelope.messageId}`;
     if (!beginEventMessage(key)) {
       log.warn("duplicate Kick event skipped", { message_id: envelope.messageId });

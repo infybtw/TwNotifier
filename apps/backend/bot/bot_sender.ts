@@ -134,6 +134,16 @@ export async function sendTwitchStreamOnlineNotificationToUsers(
     }
   }
 
+  log.info("sending stream online notifications", {
+    platform: "twitch",
+    event: "stream_online",
+    channel_id: channelId,
+    channel_name: channelName,
+    recipients: recipients.length,
+    preview_recipients: recipients.filter(({ settings }) => settings.link_preview === 1).length,
+    plain_recipients: recipients.filter(({ settings }) => settings.link_preview !== 1).length,
+  });
+
   const sendNotification = async (
     userId: number,
     settings: UserSettings,
@@ -158,7 +168,14 @@ export async function sendTwitchStreamOnlineNotificationToUsers(
         keyboard,
         previewUrl ? getStreamPreviewUrl(previewUrl) : undefined,
       );
-      log.info("message sent", { user_id: userId, text, has_stream_preview: hasStreamPreview });
+      log.info("notification sent", {
+        platform: "twitch",
+        event: "stream_online",
+        channel_id: channelId,
+        channel_name: channelName,
+        user_id: userId,
+        has_stream_preview: hasStreamPreview,
+      });
       await recordUserNotification({ userId, platform: "twitch", channelId, event: "stream_online", status: "sent" });
     } catch (err) {
       const status = await handleSendError(userId, "twitch online notification", err);
@@ -189,6 +206,13 @@ export async function sendTwitchStreamOnlineNotificationToUsers(
 
 export async function sendTwitchStreamOfflineNotificationToUsers(channel_id: number, channel_name: string, summary?: StreamSummary) {
     const followers = await getChannelFollowersByChannelIdAndPlatform(channel_id, "twitch");
+    log.info("sending stream offline notifications", {
+      platform: "twitch",
+      event: "stream_offline",
+      channel_id: channel_id,
+      channel_name: channel_name,
+      followers: followers.length,
+    });
     for (const follower of followers) {
       const userSettings = await getSettingsStateByUserId(follower.user_id!);
       if (userSettings?.offline_notification === 1 && userSettings.is_bot_blocked === 0) {
@@ -213,7 +237,13 @@ export async function sendTwitchStreamOfflineNotificationToUsers(channel_id: num
               link_preview_options: { is_disabled: true }
             },
           );
-          log.info("message sent", { user_id: follower.user_id, text });
+          log.info("notification sent", {
+            platform: "twitch",
+            event: "stream_offline",
+            channel_id: channel_id,
+            channel_name: channel_name,
+            user_id: follower.user_id,
+          });
           await recordUserNotification({ userId: follower.user_id!, platform: "twitch", channelId: channel_id, event: "stream_offline", status: "sent" });
         } catch (err) {
           const status = await handleSendError(follower.user_id!, "twitch offline notification", err);
@@ -242,6 +272,13 @@ async function sendStreamUpdateNotification(
   value: string,
 ): Promise<void> {
   const followers = await getChannelFollowersByChannelIdAndPlatform(channelId, platform);
+  log.info("sending stream update notifications", {
+    platform,
+    event,
+    channel_id: channelId,
+    channel_name: channelName,
+    followers: followers.length,
+  });
   for (const follower of followers) {
     const settings = await getSettingsStateByUserId(follower.user_id!);
     if (!settings || settings.is_bot_blocked !== 0) continue;
@@ -256,7 +293,13 @@ async function sendStreamUpdateNotification(
         parse_mode: "HTML",
         link_preview_options: { is_disabled: true },
       });
-      log.info("message sent", { user_id: follower.user_id, text });
+      log.info("notification sent", {
+        platform,
+        event,
+        channel_id: channelId,
+        channel_name: channelName,
+        user_id: follower.user_id,
+      });
       await recordUserNotification({ userId: follower.user_id!, platform, channelId, event, status: "sent" });
     } catch (err) {
       const status = await handleSendError(follower.user_id!, `${platform} stream update notification`, err);
@@ -292,6 +335,16 @@ export async function sendKickStreamOnlineNotificationToUsers(channel_id: number
       }
     }
 
+    log.info("sending stream online notifications", {
+      platform: "kick",
+      event: "stream_online",
+      channel_id: channel_id,
+      channel_name: channel_name,
+      recipients: recipients.length,
+      preview_recipients: recipients.filter(({ settings }) => settings.link_preview === 1).length,
+      plain_recipients: recipients.filter(({ settings }) => settings.link_preview !== 1).length,
+    });
+
     const sendNotification = async (
       userId: number,
       settings: UserSettings,
@@ -313,7 +366,14 @@ export async function sendKickStreamOnlineNotificationToUsers(channel_id: number
           keyboard,
           previewUrl ? getKickStreamPreviewUrl(previewUrl) : undefined,
         );
-        log.info("message sent", { user_id: userId, text, has_stream_preview: hasStreamPreview });
+        log.info("notification sent", {
+          platform: "kick",
+          event: "stream_online",
+          channel_id: channel_id,
+          channel_name: channel_name,
+          user_id: userId,
+          has_stream_preview: hasStreamPreview,
+        });
         await recordUserNotification({ userId, platform: "kick", channelId: channel_id, event: "stream_online", status: "sent" });
       } catch (err) {
         const status = await handleSendError(userId, "kick online notification", err);
@@ -344,6 +404,13 @@ export async function sendKickStreamOnlineNotificationToUsers(channel_id: number
 
 export async function sendKickStreamfflineNotificationToUsers(channel_id: number, channel_name: string, durationMs?: number) {
     const followers = await getChannelFollowersByChannelIdAndPlatform(channel_id, "kick");
+    log.info("sending stream offline notifications", {
+      platform: "kick",
+      event: "stream_offline",
+      channel_id: channel_id,
+      channel_name: channel_name,
+      followers: followers.length,
+    });
     for (const follower of followers) {
       const userSettings = await getSettingsStateByUserId(follower.user_id!);
       if (userSettings?.offline_notification === 1 && userSettings.is_bot_blocked === 0) {
@@ -366,7 +433,13 @@ export async function sendKickStreamfflineNotificationToUsers(channel_id: number
               link_preview_options: { is_disabled: true }
             },
           );
-          log.info("message sent", { user_id: follower.user_id, text });
+          log.info("notification sent", {
+            platform: "kick",
+            event: "stream_offline",
+            channel_id: channel_id,
+            channel_name: channel_name,
+            user_id: follower.user_id,
+          });
           await recordUserNotification({ userId: follower.user_id!, platform: "kick", channelId: channel_id, event: "stream_offline", status: "sent" });
         } catch (err) {
           const status = await handleSendError(follower.user_id!, "kick offline notification", err);

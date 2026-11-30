@@ -5,6 +5,10 @@ export async function publishKickNotification(
   eventType: string,
   payload: unknown,
 ): Promise<void> {
+  const eventPayload = payload as {
+    broadcaster?: { user_id?: number; channel_slug?: string };
+    is_live?: boolean;
+  } | undefined;
   await publishEvent(`${EVENTS_SUBJECT_PREFIX}.kick`, {
     version: 1,
     platform: "kick",
@@ -12,5 +16,11 @@ export async function publishKickNotification(
     eventType,
     receivedAt: new Date().toISOString(),
     payload,
-  }, messageId);
+  }, messageId, {
+    kind: "notification",
+    event_type: eventType,
+    broadcaster_user_id: eventPayload?.broadcaster?.user_id,
+    channel_slug: eventPayload?.broadcaster?.channel_slug,
+    is_live: eventPayload?.is_live,
+  });
 }

@@ -64,10 +64,14 @@ async function subscribeToKickEvent(broadcasterId: number, event: string): Promi
         return -1;
       }
     }
-    log.info("subscribed to event", {
+    const created = data.data?.[0];
+    log.info(res.status === 409 ? "subscription already exists" : "subscription created", {
       event,
       broadcaster_id: broadcasterId,
-      status: res.status,
+      subscription_id: created?.id,
+      subscription_status: created?.status,
+      version: created?.version,
+      http_status: res.status,
     });
     return 202;
   } else if (res.status === 429) {

@@ -46,8 +46,14 @@ export async function handleTwitchEvent(payload: any): Promise<void> {
 
   switch (type) {
     case "stream.online": {
-      log.info("stream online", { payload });
       const streamData = await getChannelInfo(payload.event.broadcaster_user_id);
+      log.info("Twitch stream online", {
+        channel_id: channelId,
+        channel_name: payload.event.broadcaster_user_name,
+        stream_id: payload.event.id,
+        title: streamData?.title,
+        category: streamData?.game_name,
+      });
       // Notify only when the session is genuinely new: duplicate/adopted/
       // outdated means the stream was already recorded.
       const sessionState = await startTwitchStream(
@@ -68,7 +74,11 @@ export async function handleTwitchEvent(payload: any): Promise<void> {
       break;
     }
     case "stream.offline": {
-      log.info("stream offline", { payload });
+      log.info("Twitch stream offline", {
+        channel_id: channelId,
+        channel_name: payload.event.broadcaster_user_name,
+        stream_id: payload.event.id,
+      });
       // Compare the event's stream id with the active session: a delayed
       // offline for a previous stream must not close the current one.
       const result = await finishTwitchStream(
@@ -91,8 +101,13 @@ export async function handleTwitchEvent(payload: any): Promise<void> {
       break;
     }
     case "channel.update": {
-      log.info("channel updated", { payload });
       const newTitle = event.title ?? "";
+      log.info("Twitch channel updated", {
+        channel_id: channelId,
+        channel_name: event.broadcaster_user_name,
+        title: newTitle,
+        category: event.category_name,
+      });
       const newCategory = event.category_name ?? "Без категории";
       const changes = await updateTwitchStream(channelId, newTitle, newCategory);
       let titleChanged = changes.titleChanged;

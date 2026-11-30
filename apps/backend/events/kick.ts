@@ -53,7 +53,14 @@ export async function handleKickEvent(eventType: string, payload: KickWebhookPay
   switch (eventType) {
     case "livestream.status.updated":
       if (!("is_live" in payload)) throw new Error("Invalid Kick status payload");
-      log.info("webhook recieved", { payload });
+      log.info("Kick stream status updated", {
+        channel_id: channelId,
+        channel_slug: payload.broadcaster.channel_slug,
+        is_live: payload.is_live,
+        title: payload.title,
+        started_at: payload.started_at,
+        ended_at: payload.ended_at,
+      });
       switch (payload.is_live) {
         case true: {
           // Notify only when the session is genuinely new: status.updated also
@@ -101,7 +108,13 @@ export async function handleKickEvent(eventType: string, payload: KickWebhookPay
       break;
     case "livestream.metadata.updated": {
       if (!("metadata" in payload)) throw new Error("Invalid Kick metadata payload");
-      log.info("kick livestream metadata updated", { payload });
+      log.info("Kick stream metadata updated", {
+        channel_id: channelId,
+        channel_slug: payload.broadcaster.channel_slug,
+        title: payload.metadata.title,
+        category: payload.metadata.category?.name,
+        language: payload.metadata.language,
+      });
       // The event also arrives while offline; it does not prove a live stream.
       const channel = (await getKickChannelByUsername(payload.broadcaster.channel_slug)).data?.[0];
       if (!channel) throw new Error("Could not fetch Kick channel for metadata update");
