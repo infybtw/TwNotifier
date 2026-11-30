@@ -86,6 +86,8 @@ passes it to the backend and EventSub services. Set `POSTGRES_HOST_PORT` /
 Useful flags and commands:
 
 ```bash
+bun dev --docker-only     # build and run the whole stack in Docker
+bun dev --stop-docker     # stop PostgreSQL/NATS infrastructure and exit
 bun dev --skip-docker     # assume PostgreSQL/NATS are already running
 bun dev --skip-web        # backend + EventSub services only
 bun dev --no-watch        # run once without Bun --watch
@@ -93,6 +95,15 @@ bun dev --skip-install    # skip the missing-dependencies check
 bun cli down              # stop the dev Docker Compose stack
 bun cli --help            # CLI help
 ```
+
+`--docker-only` is the containerized counterpart of `bun dev`: it builds and
+starts every service from `docker-compose.dev.yml` (including Caddy on
+`http://localhost:3000`), streams Docker Compose logs, and stops the stack on
+`Ctrl+C`. It also picks free host ports for PostgreSQL, NATS and Caddy when the
+defaults are busy.
+
+`--stop-docker` only stops the `postgres` and `nats` containers used by the
+local `bun dev` stack. Use `bun cli down` to stop the full dev Compose stack.
 
 The CLI loads the root `.env`, overrides container hostnames for local
 processes (`postgres` → `localhost:54322`, `nats://nats:4222` →

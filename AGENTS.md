@@ -2,7 +2,7 @@
 
 ## Development Commands
 - `bun dev` - Start the whole local project through `cli/`: PostgreSQL + NATS in Docker, then backend, twitch-eventsub, kick-eventsub and web with prefixed logs and watch mode
-- `bun dev --skip-docker|--skip-install|--skip-web|--no-watch` - CLI dev flags
+- `bun dev --docker-only|--stop-docker|--skip-docker|--skip-install|--skip-web|--no-watch` - CLI dev flags; `--docker-only` runs the full Compose stack, `--stop-docker` stops only PostgreSQL/NATS
 - `bun cli down` - Stop the dev Docker Compose stack
 - `bun run dev:backend`, `bun run dev:twitch`, `bun run dev:kick` - Run individual Bun processes
 - `docker compose -f docker-compose.dev.yml up --build` - Run the full containerized dev stack

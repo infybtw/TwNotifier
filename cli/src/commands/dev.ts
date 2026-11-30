@@ -11,10 +11,12 @@ const ROOT = process.cwd()
 const INSTALL_DIRS = ['apps/backend', 'apps/twitch-eventsub', 'apps/kick-eventsub', 'web']
 const DEFAULT_POSTGRES_PORT = 54322
 const DEFAULT_NATS_PORT = 4222
+const DEFAULT_HTTP_PORT = 3000
 
 interface InfraPorts {
 	postgres: number
 	nats: number
+	http?: number
 }
 
 function parseFlags(argv: string[]) {
@@ -25,6 +27,8 @@ function parseFlags(argv: string[]) {
 			'skip-install': { type: 'boolean', default: false },
 			'skip-web': { type: 'boolean', default: false },
 			'no-watch': { type: 'boolean', default: false },
+			'docker-only': { type: 'boolean', default: false },
+			'stop-docker': { type: 'boolean', default: false },
 		},
 	}).values
 }
@@ -92,6 +96,7 @@ async function currentComposePorts(): Promise<Partial<InfraPorts>> {
 			for (const publisher of container.Publishers ?? []) {
 				if (publisher.TargetPort === 5432 && publisher.PublishedPort) ports.postgres = publisher.PublishedPort
 				if (publisher.TargetPort === 4222 && publisher.PublishedPort) ports.nats = publisher.PublishedPort
+				if (publisher.TargetPort === 3000 && publisher.PublishedPort) ports.http = publisher.PublishedPort
 			}
 		} catch {
 			// Ignore unexpected output from older Compose versions.
@@ -228,6 +233,54 @@ async function waitForFirstExit(
 	return Promise.race([aborted(signal).then(() => undefined), ...exits])
 }
 
+async function stopDocker() {
+	if (!Bun.which('docker')) {
+		throw new Error('docker is required by `bun dev --stop-docker`')
+	}
+
+	log.info('Stopping Docker infrastructure (PostgreSQL, NATS)...')
+	const result = await $`docker compose -f ${COMPOSE_FILE} stop postgres nats`.nothrow()
+	if (result.exitCode !== 0) {
+		const details = [result.stderr.toString(), result.stdout.toString()].filter(Boolean).join('\n')
+		throw new Error(details.trim() || `docker compose exited with code ${result.exitCode}`)
+	}
+	log.success('Docker infrastructure stopped')
+}
+
+async function dockerOnly(signal: AbortSignal) {
+	if (!Bun.which('docker')) {
+		throw new Error('docker is required by `bun dev --docker-only`')
+	}
+
+	const current = await currentComposePorts()
+	const postgresPort = await resolvePort('PostgreSQL', DEFAULT_POSTGRES_PORT, 'POSTGRES_HOST_PORT', current.postgres)
+	const natsPort = await resolvePort('NATS', DEFAULT_NATS_PORT, 'NATS_HOST_PORT', current.nats)
+	const httpPort = await resolvePort('Dev HTTP', DEFAULT_HTTP_PORT, 'DEV_HTTP_PORT', current.http)
+	const env = {
+		...process.env,
+		POSTGRES_HOST_PORT: String(postgresPort),
+		NATS_HOST_PORT: String(natsPort),
+		DEV_HTTP_PORT: String(httpPort),
+	}
+
+	console.log([
+		'',
+		`Mini App / API:   http://localhost:${httpPort}`,
+		`API path:         http://localhost:${httpPort}${process.env.API_PATH || '/api/v1'}`,
+		`PostgreSQL:       localhost:${postgresPort}`,
+		`NATS:             localhost:${natsPort}`,
+		'',
+	].join('\n'))
+
+	log.info('Building and starting the full dev stack in Docker. Ctrl+C stops it.')
+	const result = await $`docker compose -f ${COMPOSE_FILE} up --build`.env(env).nothrow()
+	if (signal.aborted) return
+	if (result.exitCode !== 0) {
+		const details = [result.stderr.toString(), result.stdout.toString()].filter(Boolean).join('\n')
+		throw new Error(details.trim() || `docker compose exited with code ${result.exitCode}`)
+	}
+}
+
 function printUrls(skipWeb: boolean, ports?: InfraPorts) {
 	const apiPath = process.env.API_PATH || '/api/v1'
 	const apiPort = process.env.HTTP_SERVER_PORT || '3000'
@@ -244,7 +297,24 @@ function printUrls(skipWeb: boolean, ports?: InfraPorts) {
 
 async function dev(argv: string[]) {
 	const flags = parseFlags(argv)
+	if (flags['docker-only'] && flags['skip-docker']) {
+		throw new Error('--docker-only cannot be combined with --skip-docker')
+	}
+	if (flags['stop-docker'] && flags['docker-only']) {
+		throw new Error('--stop-docker cannot be combined with --docker-only')
+	}
+
+	if (flags['stop-docker']) {
+		await stopDocker()
+		return
+	}
+
 	const signal = interruptSignal()
+	if (flags['docker-only']) {
+		await dockerOnly(signal)
+		return
+	}
+
 	const groups: Service[][] = []
 	let ports: InfraPorts | undefined
 
@@ -295,8 +365,8 @@ async function down() {
 
 export const devCommand: Command = {
 	name: 'dev',
-	description: 'start the whole project: PostgreSQL + NATS in Docker, then backend, EventSub services and Mini App with prefixed logs',
-	usage: 'flags: --skip-docker --skip-install --skip-web --no-watch',
+	description: 'start the whole project locally (PostgreSQL + NATS in Docker) or fully in Docker with --docker-only',
+	usage: 'flags: --docker-only --stop-docker --skip-docker --skip-install --skip-web --no-watch',
 	run: dev,
 }
 
