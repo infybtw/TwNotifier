@@ -1,44 +1,181 @@
-name: Build and Push Images
+name: CI and Images
 
 on:
+  pull_request:
   push:
     tags:
       - '*'
 
 env:
   REGISTRY: ghcr.io
-  IMAGE_NAME: infybtw/twnotifier
-  WEB_IMAGE_NAME: infybtw/twnotifier-web
-  TEMP_TAG: ghcr.io/infybtw/twnotifier:build
-  WEB_TEMP_TAG: ghcr.io/infybtw/twnotifier-web:build
+  BACKEND_IMAGE: infybtw/twnotifier
+  TWITCH_IMAGE: infybtw/twnotifier-twitch-eventsub
+  KICK_IMAGE: infybtw/twnotifier-kick-eventsub
+  WEB_IMAGE: infybtw/twnotifier-web
 
 jobs:
-  check-backend:
+  changes:
+    name: Detect changed components
     runs-on: ubuntu-latest
-
+    outputs:
+      backend: ${{ steps.filter.outputs.backend }}
+      twitch: ${{ steps.filter.outputs.twitch }}
+      kick: ${{ steps.filter.outputs.kick }}
+      web: ${{ steps.filter.outputs.web }}
+      cli: ${{ steps.filter.outputs.cli }}
+      shared: ${{ steps.filter.outputs.shared }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
 
-      - name: Set up Bun
-        uses: oven-sh/setup-bun@v2
+      - name: Detect changed paths
+        id: filter
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PUSH_TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
 
-      - name: Backend install and typecheck
-        working-directory: app
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            base="$PR_BASE"
+            head="$PR_HEAD"
+          elif [ "$EVENT_NAME" = "push" ]; then
+            head="$GITHUB_SHA"
+            base=$(git describe --tags --abbrev=0 "${PUSH_TAG}^" 2>/dev/null || true)
+          else
+            base=""
+            head="$GITHUB_SHA"
+          fi
+
+          if [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            echo "No previous revision found; treating every component as changed."
+            changed=$'apps/backend\napps/twitch-eventsub\napps/kick-eventsub\napps/shared\nproto\nbuf.yaml\nbuf.gen.yaml\nweb\ncli\n.dockerignore'
+          else
+            changed=$(git diff --name-only "$base" "$head")
+          fi
+
+          echo "Changed paths:"
+          echo "$changed"
+
+          match() {
+            local pattern="$1"
+            if printf '%s\n' "$changed" | grep -Eq "$pattern"; then
+              echo "true"
+            else
+              echo "false"
+            fi
+          }
+
+          # A shared file (Docker ignore rules) invalidates every image.
+          all=$(match '^\.dockerignore$')
+          backend=$(match '^apps/backend/')
+          twitch=$(match '^apps/twitch-eventsub/')
+          kick=$(match '^apps/kick-eventsub/')
+          web=$(match '^web/')
+          cli=$(match '^(cli/|package\.json$)')
+          shared=$(match '^(apps/shared/|proto/|buf\.yaml$|buf\.gen\.yaml$)')
+
+          {
+            echo "backend=$([ "$all" = true ] && echo true || echo "$backend")"
+            echo "twitch=$([ "$all" = true ] && echo true || echo "$twitch")"
+            echo "kick=$([ "$all" = true ] && echo true || echo "$kick")"
+            echo "web=$([ "$all" = true ] && echo true || echo "$web")"
+            echo "cli=$([ "$all" = true ] && echo true || echo "$cli")"
+            echo "shared=$([ "$all" = true ] && echo true || echo "$shared")"
+          } >> "$GITHUB_OUTPUT"
+
+  check-shared:
+    needs: changes
+    if: needs.changes.outputs.shared == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: oven-sh/setup-bun@v2
+      - name: Install codegen tooling and regenerate protobufs
+        run: |
+          bun install --frozen-lockfile
+          bun run generate:proto
+          git diff --exit-code -- apps/shared
+      - name: Install and typecheck shared package
+        working-directory: apps/shared
+        run: |
+          bun install --frozen-lockfile
+          bun run typecheck
+
+  check-backend:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true' || needs.changes.outputs.shared == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: oven-sh/setup-bun@v2
+      - name: Install shared package
+        working-directory: apps/shared
+        run: bun install --frozen-lockfile
+      - name: Install, typecheck and test backend
+        working-directory: apps/backend
+        run: |
+          bun install --frozen-lockfile
+          bun run typecheck
+          bun test
+
+  check-twitch:
+    needs: changes
+    if: needs.changes.outputs.twitch == 'true' || needs.changes.outputs.shared == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: oven-sh/setup-bun@v2
+      - name: Install shared package
+        working-directory: apps/shared
+        run: bun install --frozen-lockfile
+      - name: Install and typecheck Twitch EventSub service
+        working-directory: apps/twitch-eventsub
+        run: |
+          bun install --frozen-lockfile
+          bun run typecheck
+
+  check-kick:
+    needs: changes
+    if: needs.changes.outputs.kick == 'true' || needs.changes.outputs.shared == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: oven-sh/setup-bun@v2
+      - name: Install shared package
+        working-directory: apps/shared
+        run: bun install --frozen-lockfile
+      - name: Install and typecheck Kick EventSub service
+        working-directory: apps/kick-eventsub
+        run: |
+          bun install --frozen-lockfile
+          bun run typecheck
+          bun test
+
+  check-cli:
+    needs: changes
+    if: needs.changes.outputs.cli == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: oven-sh/setup-bun@v2
+      - name: Install and typecheck monorepo CLI
+        working-directory: cli
         run: |
           bun install --frozen-lockfile
           bun run typecheck
 
   check-web:
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v5
-
-      - name: Set up Bun
-        uses: oven-sh/setup-bun@v2
-
+      - uses: actions/checkout@v5
+      - uses: oven-sh/setup-bun@v2
       - name: Frontend install, typecheck, test and build
         working-directory: web
         run: |
@@ -48,159 +185,183 @@ jobs:
           bun run build
 
   build-backend:
-    needs: check-backend
-    if: github.event_name != 'pull_request'
+    needs: [changes, check-backend]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/') && (needs.changes.outputs.backend == 'true' || needs.changes.outputs.shared == 'true')
     runs-on: ubuntu-latest
-
+    permissions:
+      contents: read
+      packages: write
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v5
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Build backend image
+      - uses: actions/checkout@v5
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push backend
         uses: docker/build-push-action@v6
         with:
           context: .
-          file: ./app/Dockerfile
-          push: false
-          load: true
-          tags: ${{ env.TEMP_TAG }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          file: ./apps/backend/Dockerfile
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/${{ env.BACKEND_IMAGE }}:${{ github.ref_name }}
+            ${{ env.REGISTRY }}/${{ env.BACKEND_IMAGE }}:latest
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
 
-      - name: Save backend image
-        run: docker save ${{ env.TEMP_TAG }} > /tmp/twn.tar
-
-      - name: Upload backend image artifact
-        uses: actions/upload-artifact@v5
+  build-twitch:
+    needs: [changes, check-twitch]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/') && (needs.changes.outputs.twitch == 'true' || needs.changes.outputs.shared == 'true')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
         with:
-          name: docker-twn
-          path: /tmp/twn.tar
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push Twitch EventSub service
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./apps/twitch-eventsub/Dockerfile
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/${{ env.TWITCH_IMAGE }}:${{ github.ref_name }}
+            ${{ env.REGISTRY }}/${{ env.TWITCH_IMAGE }}:latest
+          cache-from: type=gha,scope=twitch-eventsub
+          cache-to: type=gha,mode=max,scope=twitch-eventsub
+
+  build-kick:
+    needs: [changes, check-kick]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/') && (needs.changes.outputs.kick == 'true' || needs.changes.outputs.shared == 'true')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push Kick EventSub service
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./apps/kick-eventsub/Dockerfile
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/${{ env.KICK_IMAGE }}:${{ github.ref_name }}
+            ${{ env.REGISTRY }}/${{ env.KICK_IMAGE }}:latest
+          cache-from: type=gha,scope=kick-eventsub
+          cache-to: type=gha,mode=max,scope=kick-eventsub
 
   build-web:
-    needs: check-web
-    if: github.event_name != 'pull_request'
+    needs: [changes, check-web]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/') && needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
-
+    permissions:
+      contents: read
+      packages: write
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v5
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Build web image
+      - uses: actions/checkout@v5
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push web
         uses: docker/build-push-action@v6
         with:
           context: .
           file: ./web/Dockerfile
-          push: false
-          load: true
-          tags: ${{ env.WEB_TEMP_TAG }}
-          # Fall back to the old NUXT_* repository variables until renamed.
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/${{ env.WEB_IMAGE }}:${{ github.ref_name }}
+            ${{ env.REGISTRY }}/${{ env.WEB_IMAGE }}:latest
           build-args: |
             PUBLIC_API_BASE=${{ vars.PUBLIC_API_BASE || vars.NUXT_PUBLIC_API_BASE }}
             PUBLIC_BOT_USERNAME=${{ vars.PUBLIC_BOT_USERNAME || vars.NUXT_PUBLIC_BOT_USERNAME }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,mode=max,scope=web
 
-      - name: Save web image
-        run: docker save ${{ env.WEB_TEMP_TAG }} > /tmp/twn-web.tar
-
-      - name: Upload web image artifact
-        uses: actions/upload-artifact@v5
-        with:
-          name: docker-twn-web
-          path: /tmp/twn-web.tar
-
-  push-backend:
-    needs: build-backend
+  # Ansible pins TWN_VERSION to the latest tag for every image. Unchanged
+  # components are promoted from `latest` instead of being rebuilt, so the
+  # release tag exists for the whole stack without duplicate build work.
+  promote-backend:
+    needs: changes
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/') && needs.changes.outputs.backend != 'true' && needs.changes.outputs.shared != 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
-
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v5
-
-      - name: Log in to GitHub Container Registry
-        uses: docker/login-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Promote backend image
+        run: docker buildx imagetools create -t "${{ env.REGISTRY }}/${{ env.BACKEND_IMAGE }}:${GITHUB_REF_NAME}" "${{ env.REGISTRY }}/${{ env.BACKEND_IMAGE }}:latest"
 
-      - name: Download backend image artifact
-        uses: actions/download-artifact@v5
-        with:
-          name: docker-twn
-          path: /tmp
-
-      - name: Load backend image
-        run: docker load < /tmp/twn.tar
-
-      - name: Extract backend metadata
-        id: meta
-        uses: docker/metadata-action@v5
-        with:
-          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
-          tags: |
-            type=ref,event=tag
-            type=raw,value=latest
-
-      - name: Tag and push backend image
-        env:
-          TAGS: ${{ steps.meta.outputs.tags }}
-        run: |
-          for tag in $TAGS; do
-            docker tag ${{ env.TEMP_TAG }} "$tag"
-            docker push "$tag"
-          done
-
-  push-web:
-    needs: build-web
+  promote-twitch:
+    needs: changes
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/') && needs.changes.outputs.twitch != 'true' && needs.changes.outputs.shared != 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
-
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v5
-
-      - name: Log in to GitHub Container Registry
-        uses: docker/login-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Promote Twitch EventSub image
+        run: docker buildx imagetools create -t "${{ env.REGISTRY }}/${{ env.TWITCH_IMAGE }}:${GITHUB_REF_NAME}" "${{ env.REGISTRY }}/${{ env.TWITCH_IMAGE }}:latest"
 
-      - name: Download web image artifact
-        uses: actions/download-artifact@v5
+  promote-kick:
+    needs: changes
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/') && needs.changes.outputs.kick != 'true' && needs.changes.outputs.shared != 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
         with:
-          name: docker-twn-web
-          path: /tmp
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Promote Kick EventSub image
+        run: docker buildx imagetools create -t "${{ env.REGISTRY }}/${{ env.KICK_IMAGE }}:${GITHUB_REF_NAME}" "${{ env.REGISTRY }}/${{ env.KICK_IMAGE }}:latest"
 
-      - name: Load web image
-        run: docker load < /tmp/twn-web.tar
-
-      - name: Extract web metadata
-        id: meta
-        uses: docker/metadata-action@v5
+  promote-web:
+    needs: changes
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/') && needs.changes.outputs.web != 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
         with:
-          images: ${{ env.REGISTRY }}/${{ env.WEB_IMAGE_NAME }}
-          tags: |
-            type=ref,event=tag
-            type=raw,value=latest
-
-      - name: Tag and push web image
-        env:
-          TAGS: ${{ steps.meta.outputs.tags }}
-        run: |
-          for tag in $TAGS; do
-            docker tag ${{ env.WEB_TEMP_TAG }} "$tag"
-            docker push "$tag"
-          done
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Promote web image
+        run: docker buildx imagetools create -t "${{ env.REGISTRY }}/${{ env.WEB_IMAGE }}:${GITHUB_REF_NAME}" "${{ env.REGISTRY }}/${{ env.WEB_IMAGE }}:latest"

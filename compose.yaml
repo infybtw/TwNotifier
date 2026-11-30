@@ -29,16 +29,68 @@ services:
     networks:
       - pg
 
-  twn:
-    image: ghcr.io/infybtw/twnotifier:${TWN_VERSION:-latest}
-    env_file: .env
+  # Durable event bus between the EventSub services and the backend.
+  nats:
+    image: nats:2.11-alpine
     restart: unless-stopped
+    command: ["-js", "-sd", "/data", "-m", "8222"]
+    volumes:
+      - nats-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8222/healthz >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
     networks:
       - pg
+
+  # Telegram bot, database and REST API. The `twn` alias keeps existing
+  # Cloudflare Tunnel origin routes (http://twn:3000) working unchanged.
+  backend:
+    image: ghcr.io/infybtw/twnotifier:${TWN_VERSION:-latest}
+    env_file: .env
+    environment:
+      NATS_URL: nats://nats:4222
+      TWITCH_EVENTSUB_ADDR: twitch-eventsub:${TWITCH_GRPC_PORT:-3010}
+      KICK_EVENTSUB_ADDR: kick-eventsub:${KICK_GRPC_PORT:-3011}
+    restart: unless-stopped
+    networks:
+      pg:
+        aliases:
+          - twn
     volumes:
       - ./logs/prod:/app/logs
     depends_on:
       postgres:
+        condition: service_healthy
+      nats:
+        condition: service_healthy
+
+  # Twitch EventSub transport (conduit/WebSocket or webhook), subscriptions
+  # and token ownership. Events reach the backend through JetStream.
+  twitch-eventsub:
+    image: ghcr.io/infybtw/twnotifier-twitch-eventsub:${TWN_VERSION:-latest}
+    env_file: .env
+    environment:
+      NATS_URL: nats://nats:4222
+    restart: unless-stopped
+    networks:
+      - pg
+    depends_on:
+      nats:
+        condition: service_healthy
+
+  # Kick webhook verification and event subscriptions.
+  kick-eventsub:
+    image: ghcr.io/infybtw/twnotifier-kick-eventsub:${TWN_VERSION:-latest}
+    env_file: .env
+    environment:
+      NATS_URL: nats://nats:4222
+    restart: unless-stopped
+    networks:
+      - pg
+    depends_on:
+      nats:
         condition: service_healthy
 
   web:
@@ -60,7 +112,9 @@ services:
       - pg
       - default
     depends_on:
-      - twn
+      - backend
+      - twitch-eventsub
+      - kick-eventsub
       - web
       - dbx
 
@@ -80,7 +134,7 @@ services:
         condition: service_healthy
 
   # Postgres backups to S3 (no UI). The whole environment comes from .env
-  # (same file as `twn`), including POSTGRES_* and S3_* credentials.
+  # (same file as `backend`), including POSTGRES_* and S3_* credentials.
   backup:
     image: ghcr.io/infybtw/postgres-backup
     env_file: .env
@@ -92,6 +146,7 @@ services:
 
 volumes:
   pgdata-prod:
+  nats-data:
   dbx-data:
 
 networks:

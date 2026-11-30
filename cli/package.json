@@ -1,0 +1,13 @@
+{
+  "name": "@twn/cli",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun src/main.ts dev",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@types/bun": "1.3.14",
+    "typescript": "5.9.3"
+  }
+}

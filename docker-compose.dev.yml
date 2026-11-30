@@ -1,3 +1,6 @@
+# Full local stack: everything runs in containers.
+# `bun dev` uses only `postgres` and `nats` from this file and runs the Bun
+# services + Mini App locally through `cli/`.
 services:
   postgres:
     image: postgres:16
@@ -9,20 +12,66 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
     ports:
-      - "54322:5432"
+      - "${POSTGRES_HOST_PORT:-54322}:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
       interval: 10s
       timeout: 5s
       retries: 5
-  twn:
+
+  nats:
+    image: nats:2.11-alpine
+    restart: unless-stopped
+    command: ["-js", "-sd", "/data", "-m", "8222"]
+    volumes:
+      - nats-data:/data
+    ports:
+      - "${NATS_HOST_PORT:-4222}:4222"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8222/healthz >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
     build:
       context: .
-      dockerfile: app/Dockerfile
+      dockerfile: apps/backend/Dockerfile
     env_file: .env
+    environment:
+      NATS_URL: nats://nats:4222
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      TWITCH_EVENTSUB_ADDR: twitch-eventsub:${TWITCH_GRPC_PORT:-3010}
+      KICK_EVENTSUB_ADDR: kick-eventsub:${KICK_GRPC_PORT:-3011}
     depends_on:
       postgres:
         condition: service_healthy
+      nats:
+        condition: service_healthy
+
+  twitch-eventsub:
+    build:
+      context: .
+      dockerfile: apps/twitch-eventsub/Dockerfile
+    env_file: .env
+    environment:
+      NATS_URL: nats://nats:4222
+    depends_on:
+      nats:
+        condition: service_healthy
+
+  kick-eventsub:
+    build:
+      context: .
+      dockerfile: apps/kick-eventsub/Dockerfile
+    env_file: .env
+    environment:
+      NATS_URL: nats://nats:4222
+    depends_on:
+      nats:
+        condition: service_healthy
+
   web:
     build:
       context: .
@@ -35,12 +84,15 @@ services:
     image: caddy
     env_file: .env
     ports:
-      - "3000:3000"
+      - "${DEV_HTTP_PORT:-3000}:3000"
     volumes:
       - ./CaddyfileDev:/etc/caddy/Caddyfile:ro
     depends_on:
-      - twn
+      - backend
+      - twitch-eventsub
+      - kick-eventsub
       - web
 
 volumes:
   pgdata:
+  nats-data:
