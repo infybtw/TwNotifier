@@ -38,7 +38,8 @@ KICK_OAUTH: "https://id.kick.com"
 NATS_URL: "nats://nats:4222"
 NATS_EVENTS_STREAM: "TWN_EVENTS"
 NATS_CONSUMER: "twn-backend"
-NATS_RPC_TIMEOUT_MS: 120000
+TWITCH_EVENTSUB_ADDR: "twitch-eventsub:3010"
+KICK_EVENTSUB_ADDR: "kick-eventsub:3011"
 
 # --- Telegram Mini App / REST API ---
 WEB_APP_URL: ""
@@ -62,9 +63,11 @@ POSTGRES_PORT: 5432
 # --- Internal container ports (use these in Cloudflare Tunnel routes) ---
 HTTP_SERVER_PORT: 3000
 WEB_SERVER_PORT: 3001
-# EventSub services: internal health/optional direct webhook endpoints.
-TWITCH_HTTP_PORT: 3010
-KICK_HTTP_PORT: 3011
+# EventSub gRPC ports and public webhook HTTP listeners.
+TWITCH_GRPC_PORT: 3010
+KICK_GRPC_PORT: 3011
+TWITCH_HTTP_PORT: 3012
+KICK_HTTP_PORT: 3013
 
 # --- Cloudflare Tunnel (remotely managed; required) ---
 # Create the tunnel and published application routes in Cloudflare first.

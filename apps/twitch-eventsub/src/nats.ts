@@ -24,13 +24,6 @@ function decode<T = unknown>(value: Uint8Array): T {
 }
 
 export const EVENTS_SUBJECT_PREFIX = "twn.events";
-export const RPC_SUBJECT_PREFIX = "twn.rpc";
-
-export interface RpcReply<T> {
-  ok: boolean;
-  data?: T;
-  error?: { message: string; code?: string };
-}
 
 let connection: NatsConnection | undefined;
 let jetstream: JetStreamClient | undefined;
@@ -109,38 +102,4 @@ export async function publishEvent(
     duplicate: ack.duplicate,
     bytes: data.length,
   });
-}
-
-export type RpcHandler = (payload: any) => Promise<unknown>;
-
-/** Serves `prefix.<action>` request/reply handlers on core NATS. */
-export async function serveRpc(prefix: string, handlers: Record<string, RpcHandler>): Promise<void> {
-  if (!connection) throw new Error("NATS is not connected");
-
-  const queue = `queue-${prefix.replace(/[^a-zA-Z0-9_-]/g, "-")}`;
-  const subscription = connection.subscribe(`${prefix}.>`, { queue });
-  log.info("RPC handlers registered", { prefix, actions: Object.keys(handlers) });
-
-  void (async () => {
-    for await (const message of subscription) {
-      const action = message.subject.slice(prefix.length + 1);
-      const handler = handlers[action];
-      if (!handler) {
-        message.respond(encode({ ok: false, error: { message: `Unknown RPC action: ${action}` } }));
-        continue;
-      }
-
-      void (async () => {
-        try {
-          const payload = message.data.length > 0 ? decode(message.data) : {};
-          const data = await handler(payload);
-          message.respond(encode({ ok: true, data }));
-        } catch (error) {
-          const errorMessage = error instanceof Error ? error.message : String(error);
-          log.error("RPC handler failed", { action, error_message: errorMessage });
-          message.respond(encode({ ok: false, error: { message: errorMessage } }));
-        }
-      })();
-    }
-  })();
 }

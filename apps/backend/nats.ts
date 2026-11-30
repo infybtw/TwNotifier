@@ -11,16 +11,11 @@ import {
   type JetStreamManager,
 } from "@nats-io/jetstream";
 import { connect } from "@nats-io/transport-node";
-import { NATS_CONSUMER, NATS_EVENTS_STREAM, NATS_RPC_TIMEOUT_MS, NATS_URL } from "./config";
+import { NATS_CONSUMER, NATS_EVENTS_STREAM, NATS_URL } from "./config";
 import logger from "./logger";
 
 const log = logger.getSubLogger({ name: "nats" });
-const encoder = new TextEncoder();
 const decoder = new TextDecoder();
-
-function encode(value: unknown): Uint8Array {
-  return encoder.encode(JSON.stringify(value));
-}
 
 function decode<T = unknown>(value: Uint8Array): T {
   return JSON.parse(decoder.decode(value)) as T;
@@ -28,25 +23,10 @@ function decode<T = unknown>(value: Uint8Array): T {
 
 /** Subject namespace shared by the backend and the provider EventSub services. */
 export const EVENTS_SUBJECT_PREFIX = "twn.events";
-export const RPC_SUBJECT_PREFIX = "twn.rpc";
-
-export interface RpcError {
-  message: string;
-  code?: string;
-}
-
-export type RpcReply<T> = { ok: true; data: T } | { ok: false; error: RpcError };
 
 let connection: NatsConnection | undefined;
 let jetstream: JetStreamClient | undefined;
 let jetstreamManager: JetStreamManager | undefined;
-
-export function natsConnection(): NatsConnection {
-  if (!connection) {
-    throw new Error("NATS is not connected");
-  }
-  return connection;
-}
 
 export async function connectNats(): Promise<void> {
   if (connection) return;
@@ -96,36 +76,6 @@ async function ensureEventStream(): Promise<void> {
     if (error instanceof Error && /already in use|exists/i.test(error.message)) return;
     throw error;
   }
-}
-
-/**
- * Request a provider subscription operation from a JetStream-backed service.
- * Core NATS request/reply is used because these calls are short and must fail
- * fast instead of piling up while an EventSub service is offline.
- */
-export async function requestRpc<T>(
-  subject: string,
-  payload: unknown = {},
-  timeout = NATS_RPC_TIMEOUT_MS,
-): Promise<T> {
-  if (!connection) throw new Error("NATS is not connected");
-
-  const response = await connection.request(subject, encode(payload), { timeout });
-  const reply = decode<RpcReply<T>>(response.data);
-
-  if (!reply || typeof reply !== "object" || !("ok" in reply)) {
-    throw new Error(`Invalid RPC reply from ${subject}`);
-  }
-  if (!reply.ok) {
-    throw new Error(reply.error?.message || `RPC ${subject} failed`);
-  }
-  return reply.data;
-}
-
-/** Publish an event to JetStream. The caller supplies the dedupe message id. */
-export async function publishEvent(subject: string, payload: unknown, messageId: string): Promise<void> {
-  if (!jetstream) throw new Error("JetStream is not ready");
-  await jetstream.publish(subject, encode(payload), { msgID: messageId });
 }
 
 export async function ensureConsumer(handler: (subject: string, payload: unknown) => Promise<void>): Promise<void> {

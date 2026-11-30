@@ -11,7 +11,13 @@
     "dev:twitch": "cd apps/twitch-eventsub && bun run --env-file ../../.env src/index.ts",
     "dev:kick": "cd apps/kick-eventsub && bun run --env-file ../../.env src/index.ts",
     "migrate": "cd apps/backend && bunx drizzle-kit generate",
-    "typecheck": "cd apps/backend && bun run typecheck && cd ../twitch-eventsub && bun run typecheck && cd ../kick-eventsub && bun run typecheck && cd ../../cli && bun run typecheck",
-    "test": "cd apps/backend && bun test && cd ../kick-eventsub && bun test"
+    "typecheck": "cd apps/shared && bun run typecheck && cd ../backend && bun run typecheck && cd ../twitch-eventsub && bun run typecheck && cd ../kick-eventsub && bun run typecheck && cd ../../cli && bun run typecheck",
+    "test": "cd apps/backend && bun test && cd ../kick-eventsub && bun test",
+    "generate:proto": "buf generate",
+    "lint:proto": "buf lint"
+  },
+  "devDependencies": {
+    "@bufbuild/buf": "1.75.0",
+    "ts-proto": "2.23.11"
   }
 }

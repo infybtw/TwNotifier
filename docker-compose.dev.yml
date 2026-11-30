@@ -42,6 +42,8 @@ services:
       NATS_URL: nats://nats:4222
       POSTGRES_HOST: postgres
       POSTGRES_PORT: 5432
+      TWITCH_EVENTSUB_ADDR: twitch-eventsub:${TWITCH_GRPC_PORT:-3010}
+      KICK_EVENTSUB_ADDR: kick-eventsub:${KICK_GRPC_PORT:-3011}
     depends_on:
       postgres:
         condition: service_healthy
@@ -87,6 +89,8 @@ services:
       - ./CaddyfileDev:/etc/caddy/Caddyfile:ro
     depends_on:
       - backend
+      - twitch-eventsub
+      - kick-eventsub
       - web
 
 volumes:

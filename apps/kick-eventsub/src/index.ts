@@ -1,8 +1,8 @@
 import { sleep } from "bun";
 import { getKickAppToken } from "./auth";
 import { connectNats } from "./nats";
+import { startGrpcServer } from "./grpc";
 import { startHttpServer } from "./http";
-import { startSubscriptionRpc } from "./rpc";
 import logger from "./logger";
 
 const log = logger.getSubLogger({ name: "startup" });
@@ -33,8 +33,8 @@ async function main(): Promise<void> {
   // Kick's token endpoint occasionally fails with ETIMEOUT on startup.
   await withRetry("getKickAppToken", () => getKickAppToken());
 
+  startGrpcServer();
   startHttpServer();
-  await startSubscriptionRpc();
 
   log.info("Kick EventSub service ready");
 }

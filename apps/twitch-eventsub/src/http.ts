@@ -1,4 +1,4 @@
-import { TWITCH_HTTP_PORT, TWITCH_WEBHOOK_PATH, TWITCH_EVENT_TRANSPORT } from "./config";
+import { TWITCH_EVENT_TRANSPORT, TWITCH_HTTP_PORT, TWITCH_WEBHOOK_PATH } from "./config";
 import logger from "./logger";
 import { handleTwitchWebhook } from "./webhook";
 
@@ -8,9 +8,9 @@ export function startHttpServer(): void {
   Bun.serve({
     port: TWITCH_HTTP_PORT,
     async fetch(request) {
-      const url = new URL(request.url);
+      const path = new URL(request.url).pathname;
 
-      if (url.pathname === "/health") {
+      if (request.method === "GET" && path === "/health") {
         return Response.json({
           ok: true,
           service: "twitch-eventsub",
@@ -18,7 +18,7 @@ export function startHttpServer(): void {
         });
       }
 
-      if (TWITCH_EVENT_TRANSPORT === "webhook" && url.pathname === TWITCH_WEBHOOK_PATH) {
+      if (TWITCH_EVENT_TRANSPORT === "webhook" && path === TWITCH_WEBHOOK_PATH) {
         if (request.method !== "POST") {
           return new Response("Method Not Allowed", { status: 405 });
         }
@@ -44,7 +44,7 @@ export function startHttpServer(): void {
     },
   });
 
-  log.info("HTTP server started", {
+  log.info("webhook HTTP server started", {
     port: TWITCH_HTTP_PORT,
     webhook_mode: TWITCH_EVENT_TRANSPORT === "webhook",
   });

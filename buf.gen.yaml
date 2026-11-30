@@ -1,0 +1,11 @@
+version: v2
+inputs:
+  - directory: proto
+plugins:
+  - local: protoc-gen-ts_proto
+    out: apps/shared/src/gen
+    opt:
+      - esModuleInterop=true
+      - outputServices=grpc-js
+      - forceLong=bigint
+      - useExactTypes=false

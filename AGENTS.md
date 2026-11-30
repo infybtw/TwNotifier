@@ -19,12 +19,14 @@
 
 ## Architecture Notes
 - `cli/` is a dependency-light Bun CLI (`bun dev` → `cli/src/main.ts dev`) that orchestrates the local stack using Bun built-ins and `node:util`
-- Three Bun/TypeScript services live in `apps/`:
-  - `apps/backend` - migrations, Telegram bot, PostgreSQL, REST API, JetStream consumer
-  - `apps/twitch-eventsub` - Twitch token, conduit/WebSocket or webhook transport, EventSub subscriptions, reconnect handling
-  - `apps/kick-eventsub` - Kick token, webhook verification, event subscriptions
-- Events flow from provider services to the backend through NATS JetStream (`TWN_EVENTS`); subscription management uses NATS request/reply under `twn.rpc.*`
-- Public `/webhook/kick` and `/webhook/twitch` routes stay on the backend and are proxied to the owning EventSub service over NATS, so Cloudflare Tunnel routes remain unchanged
+- Bun/TypeScript application packages live in `apps/`:
+  - `apps/shared` - generated Protobuf and grpc-js service stubs (`@twn/shared`)
+  - `apps/backend` - migrations, Telegram bot, PostgreSQL, REST API, JetStream consumer, gRPC clients
+  - `apps/twitch-eventsub` - Twitch token, conduit/WebSocket or webhook transport, EventSub subscriptions, reconnect handling, gRPC server
+  - `apps/kick-eventsub` - Kick token, webhook verification, event subscriptions, gRPC server
+- Protobuf sources live in `proto/`; `bun run generate:proto` writes generated TypeScript into `apps/shared/src/gen`
+- Events flow from provider services to the backend through NATS JetStream (`TWN_EVENTS`); subscription management uses gRPC via @grpc/grpc-js; provider webhooks are served by the EventSub services directly
+- `/webhook/twitch` is served by `twitch-eventsub` (`TWITCH_HTTP_PORT`, default 3012) and `/webhook/kick` by `kick-eventsub` (`KICK_HTTP_PORT`, default 3013); Cloudflare routes must target those containers directly
 - The backend is the only service with PostgreSQL access. EventSub services reconcile subscriptions from channel lists sent by the backend.
 - Uses Bun runtime with TypeScript (ES modules, `"type": "module"` in package.json)
 - `web/` is an Astro 7 + Tailwind 4 SSR app: routes in `src/pages`, page controllers in `src/lib/pages`, shared client runtime in `src/lib`, styles in `src/styles/global.css`
@@ -44,17 +46,19 @@
 ## Docker Compose Files
 - `docker-compose.dev.yml` - PostgreSQL + NATS + backend + twitch-eventsub + kick-eventsub + Mini App + Caddy. `bun dev` uses only PostgreSQL/NATS from it and runs the app processes locally; plain Compose starts the full containerized stack
 - `compose.yaml` - PostgreSQL + NATS + backend + twitch-eventsub + kick-eventsub + Mini App + cloudflared + DBX + postgres-backup (production, images pulled from GHCR, config from `.env`)
-- In production, `cloudflared` is the sole public entry point; `TUNNEL_TOKEN` is required. Routes are managed in Cloudflare, not in local ingress files. The backend container keeps the `twn` network alias so existing `http://twn:3000` API/webhook routes keep working. Webhook traffic is relayed to the EventSub services internally.
+- In production, `cloudflared` is the sole public entry point; `TUNNEL_TOKEN` is required. Routes are managed in Cloudflare, not in local ingress files. The backend container keeps the `twn` network alias so the existing `http://twn:3000` API route keeps working. Webhook traffic goes directly to the EventSub services.
 - DBX uses `t8y2/dbx:latest` with `DBX_PUBLIC_BASE_PATH=/dbx` and persistent `dbx-data`. Cloudflare must forward `^/dbx(/.*)?$` unchanged to `http://dbx:4224` before the Mini App catch-all, with Cloudflare Access protecting this path. The bot link defaults to `https://twn.infybtw.dev/dbx` (`DBX_URL`).
 
 ## Build & Type Checking
 - Each app has its own `package.json`, `bun.lock` and `tsconfig.json`; Dockerfiles install only that app's lockfile
+- `apps/shared`: `bun run typecheck`
 - `apps/backend`: `bun run typecheck`, `bun test`
 - `apps/twitch-eventsub`: `bun run typecheck`
 - `apps/kick-eventsub`: `bun run typecheck`
 - `cli/`: `bun run typecheck`
 - `web/`: `bun run typecheck`, `bun test`, `bun run build`
-- CI (`.github/workflows/docker-build.yml`) detects changed paths and only checks/builds the affected components. On release tags, unchanged images are promoted from `latest` to the new tag so `TWN_VERSION` exists for every service.
+- `bun run generate:proto` regenerates `apps/shared` after editing `proto/`; commit the generated files
+- CI (`.github/workflows/docker-build.yml`) detects changed paths and only checks/builds the affected components. Shared/proto changes rebuild backend and both EventSub images. On release tags, unchanged images are promoted from `latest` to the new tag so `TWN_VERSION` exists for every service.
 
 ## Git Commit Convention
 - All commits MUST follow the [Conventional Commits](https://www.conventionalcommits.org/) specification

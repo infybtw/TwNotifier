@@ -1,0 +1,85 @@
+syntax = "proto3";
+
+package twn.twitch.v1;
+
+message ChannelRef {
+  int64 channel_id = 1;
+  string channel_name = 2;
+}
+
+message EventSubTransport {
+  string method = 1;
+  optional string callback = 2;
+  optional string session_id = 3;
+  optional string connected_at = 4;
+  optional string disconnected_at = 5;
+  optional string conduit_id = 6;
+}
+
+message EventSubSubscription {
+  string id = 1;
+  string status = 2;
+  string type = 3;
+  string version = 4;
+  map<string, string> condition = 5;
+  string created_at = 6;
+  EventSubTransport transport = 7;
+  int32 cost = 8;
+}
+
+message ListSubscriptionsRequest {}
+
+message ListSubscriptionsResponse {
+  repeated EventSubSubscription subscriptions = 1;
+}
+
+message AddSubscriptionRequest {
+  int64 channel_id = 1;
+  string channel_name = 2;
+  string type = 3;
+}
+
+message AddSubscriptionResponse {
+  int32 status = 1;
+}
+
+message DeleteSubscriptionsRequest {
+  repeated string ids = 1;
+}
+
+message DeleteSubscriptionsResponse {
+  int32 deleted = 1;
+}
+
+message ReconcileSubscriptionsRequest {
+  repeated ChannelRef channels = 1;
+}
+
+message ReconcileSubscriptionsResponse {
+  int32 deleted = 1;
+  int32 created = 2;
+}
+
+message EnsureShardDisabledRequest {}
+
+message EnsureShardDisabledResponse {
+  int32 status = 1;
+}
+
+message GetStatusRequest {}
+
+message GetStatusResponse {
+  int32 total = 1;
+  int32 online = 2;
+  int32 offline = 3;
+  string transport = 4;
+}
+
+service TwitchEventSubService {
+  rpc ListSubscriptions(ListSubscriptionsRequest) returns (ListSubscriptionsResponse);
+  rpc AddSubscription(AddSubscriptionRequest) returns (AddSubscriptionResponse);
+  rpc DeleteSubscriptions(DeleteSubscriptionsRequest) returns (DeleteSubscriptionsResponse);
+  rpc ReconcileSubscriptions(ReconcileSubscriptionsRequest) returns (ReconcileSubscriptionsResponse);
+  rpc EnsureShardDisabled(EnsureShardDisabledRequest) returns (EnsureShardDisabledResponse);
+  rpc GetStatus(GetStatusRequest) returns (GetStatusResponse);
+}

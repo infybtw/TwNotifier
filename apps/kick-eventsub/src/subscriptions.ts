@@ -10,7 +10,7 @@ interface KickGetSubscriptionsResponse {
   message: string
 }
 
-interface KickSubscriptionData {
+export interface KickSubscriptionData {
   app_id: string,
   broadcaster_user_id: number,
   created_at: string,

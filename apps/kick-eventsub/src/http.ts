@@ -8,13 +8,13 @@ export function startHttpServer(): void {
   Bun.serve({
     port: KICK_HTTP_PORT,
     async fetch(request) {
-      const url = new URL(request.url);
+      const path = new URL(request.url).pathname;
 
-      if (url.pathname === "/health") {
+      if (request.method === "GET" && path === "/health") {
         return Response.json({ ok: true, service: "kick-eventsub" });
       }
 
-      if (url.pathname === KICK_WEBHOOK_PATH) {
+      if (path === KICK_WEBHOOK_PATH) {
         if (request.method !== "POST") {
           return new Response("Method Not Allowed", { status: 405 });
         }
@@ -37,5 +37,8 @@ export function startHttpServer(): void {
     },
   });
 
-  log.info("HTTP server started", { port: KICK_HTTP_PORT, webhook_path: KICK_WEBHOOK_PATH });
+  log.info("webhook HTTP server started", {
+    port: KICK_HTTP_PORT,
+    webhook_path: KICK_WEBHOOK_PATH,
+  });
 }

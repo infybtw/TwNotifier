@@ -51,6 +51,8 @@ services:
     env_file: .env
     environment:
       NATS_URL: nats://nats:4222
+      TWITCH_EVENTSUB_ADDR: twitch-eventsub:${TWITCH_GRPC_PORT:-3010}
+      KICK_EVENTSUB_ADDR: kick-eventsub:${KICK_GRPC_PORT:-3011}
     restart: unless-stopped
     networks:
       pg:
@@ -111,6 +113,8 @@ services:
       - default
     depends_on:
       - backend
+      - twitch-eventsub
+      - kick-eventsub
       - web
       - dbx
 

@@ -12,8 +12,10 @@
     "typescript": "5.9.3"
   },
   "dependencies": {
+    "@grpc/grpc-js": "1.14.7",
     "@nats-io/jetstream": "3.5.0",
     "@nats-io/nats-core": "3.5.0",
-    "@nats-io/transport-node": "3.5.0"
+    "@nats-io/transport-node": "3.5.0",
+    "@twn/shared": "file:../shared"
   }
 }

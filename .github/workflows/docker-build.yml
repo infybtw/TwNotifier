@@ -23,6 +23,7 @@ jobs:
       kick: ${{ steps.filter.outputs.kick }}
       web: ${{ steps.filter.outputs.web }}
       cli: ${{ steps.filter.outputs.cli }}
+      shared: ${{ steps.filter.outputs.shared }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v5
@@ -52,7 +53,7 @@ jobs:
 
           if [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
             echo "No previous revision found; treating every component as changed."
-            changed=$'apps/backend\napps/twitch-eventsub\napps/kick-eventsub\nweb\ncli\n.dockerignore'
+            changed=$'apps/backend\napps/twitch-eventsub\napps/kick-eventsub\napps/shared\nproto\nbuf.yaml\nbuf.gen.yaml\nweb\ncli\n.dockerignore'
           else
             changed=$(git diff --name-only "$base" "$head")
           fi
@@ -76,6 +77,7 @@ jobs:
           kick=$(match '^apps/kick-eventsub/')
           web=$(match '^web/')
           cli=$(match '^(cli/|package\.json$)')
+          shared=$(match '^(apps/shared/|proto/|buf\.yaml$|buf\.gen\.yaml$)')
 
           {
             echo "backend=$([ "$all" = true ] && echo true || echo "$backend")"
@@ -83,15 +85,37 @@ jobs:
             echo "kick=$([ "$all" = true ] && echo true || echo "$kick")"
             echo "web=$([ "$all" = true ] && echo true || echo "$web")"
             echo "cli=$([ "$all" = true ] && echo true || echo "$cli")"
+            echo "shared=$([ "$all" = true ] && echo true || echo "$shared")"
           } >> "$GITHUB_OUTPUT"
 
-  check-backend:
+  check-shared:
     needs: changes
-    if: needs.changes.outputs.backend == 'true'
+    if: needs.changes.outputs.shared == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
       - uses: oven-sh/setup-bun@v2
+      - name: Install codegen tooling and regenerate protobufs
+        run: |
+          bun install --frozen-lockfile
+          bun run generate:proto
+          git diff --exit-code -- apps/shared
+      - name: Install and typecheck shared package
+        working-directory: apps/shared
+        run: |
+          bun install --frozen-lockfile
+          bun run typecheck
+
+  check-backend:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true' || needs.changes.outputs.shared == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: oven-sh/setup-bun@v2
+      - name: Install shared package
+        working-directory: apps/shared
+        run: bun install --frozen-lockfile
       - name: Install, typecheck and test backend
         working-directory: apps/backend
         run: |
@@ -101,11 +125,14 @@ jobs:
 
   check-twitch:
     needs: changes
-    if: needs.changes.outputs.twitch == 'true'
+    if: needs.changes.outputs.twitch == 'true' || needs.changes.outputs.shared == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
       - uses: oven-sh/setup-bun@v2
+      - name: Install shared package
+        working-directory: apps/shared
+        run: bun install --frozen-lockfile
       - name: Install and typecheck Twitch EventSub service
         working-directory: apps/twitch-eventsub
         run: |
@@ -114,11 +141,14 @@ jobs:
 
   check-kick:
     needs: changes
-    if: needs.changes.outputs.kick == 'true'
+    if: needs.changes.outputs.kick == 'true' || needs.changes.outputs.shared == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
       - uses: oven-sh/setup-bun@v2
+      - name: Install shared package
+        working-directory: apps/shared
+        run: bun install --frozen-lockfile
       - name: Install and typecheck Kick EventSub service
         working-directory: apps/kick-eventsub
         run: |
@@ -156,7 +186,7 @@ jobs:
 
   build-backend:
     needs: [changes, check-backend]
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/') && needs.changes.outputs.backend == 'true'
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/') && (needs.changes.outputs.backend == 'true' || needs.changes.outputs.shared == 'true')
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -183,7 +213,7 @@ jobs:
 
   build-twitch:
     needs: [changes, check-twitch]
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/') && needs.changes.outputs.twitch == 'true'
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/') && (needs.changes.outputs.twitch == 'true' || needs.changes.outputs.shared == 'true')
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -210,7 +240,7 @@ jobs:
 
   build-kick:
     needs: [changes, check-kick]
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/') && needs.changes.outputs.kick == 'true'
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/') && (needs.changes.outputs.kick == 'true' || needs.changes.outputs.shared == 'true')
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -270,7 +300,7 @@ jobs:
   # release tag exists for the whole stack without duplicate build work.
   promote-backend:
     needs: changes
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/') && needs.changes.outputs.backend != 'true'
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/') && needs.changes.outputs.backend != 'true' && needs.changes.outputs.shared != 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -287,7 +317,7 @@ jobs:
 
   promote-twitch:
     needs: changes
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/') && needs.changes.outputs.twitch != 'true'
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/') && needs.changes.outputs.twitch != 'true' && needs.changes.outputs.shared != 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -304,7 +334,7 @@ jobs:
 
   promote-kick:
     needs: changes
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/') && needs.changes.outputs.kick != 'true'
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/') && needs.changes.outputs.kick != 'true' && needs.changes.outputs.shared != 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read

@@ -29,10 +29,10 @@ export const TWITCH_OAUTH: string = String(process.env.TWITCH_OAUTH);
 
 /** Transport is owned by the twitch-eventsub service; kept here for the webhook proxy and admin UI labels. */
 export const TWITCH_EVENT_TRANSPORT: string = process.env.TWITCH_EVENT_TRANSPORT || "";
-/** Public webhook paths stay on the backend so Cloudflare Tunnel routes do not change. */
-export const TWITCH_WEBHOOK_PATH = "/webhook/twitch" as const;
-export const KICK_WEBHOOK_PATH = "/webhook/kick" as const;
 
+// --- EventSub gRPC services ---
+export const TWITCH_EVENTSUB_ADDR: string = process.env.TWITCH_EVENTSUB_ADDR || "localhost:3010";
+export const KICK_EVENTSUB_ADDR: string = process.env.KICK_EVENTSUB_ADDR || "localhost:3011";
 export const KICK_API: string = String(process.env.KICK_API)
 export const KICK_OAUTH: string = String(process.env.KICK_OAUTH)
 
@@ -41,9 +41,6 @@ export const NATS_URL: string = process.env.NATS_URL || "nats://nats:4222";
 export const NATS_EVENTS_STREAM: string = process.env.NATS_EVENTS_STREAM || "TWN_EVENTS";
 /** Durable JetStream consumer name. Keep stable between releases. */
 export const NATS_CONSUMER: string = process.env.NATS_CONSUMER || "twn-backend";
-/** Core NATS request timeout for provider subscription RPC calls. */
-export const NATS_RPC_TIMEOUT_MS: number = Number(process.env.NATS_RPC_TIMEOUT_MS || 120_000);
-
 export const DBX_URL: string = process.env.DBX_URL || "https://twn.infybtw.dev/dbx"
 
 export const DEFAULT_LANGUAGE: string = process.env.DEFAULT_LANGUAGE || "ru"

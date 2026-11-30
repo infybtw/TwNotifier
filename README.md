@@ -1,10 +1,10 @@
 # TwitchNotifierBot
 
-A Telegram bot that sends real-time notifications when Twitch/Kick streamers go live. Built with TypeScript and the Bun runtime as three services: a backend (Telegram bot, database, REST API) and dedicated Twitch/Kick EventSub workers that communicate over NATS JetStream.
+A Telegram bot that sends real-time notifications when Twitch/Kick streamers go live. Built with TypeScript and the Bun runtime as a backend (Telegram bot, database, REST API) plus dedicated Twitch/Kick EventSub workers. Events flow over NATS JetStream; control calls use gRPC.
 
 ## Project Description
 
-TwitchNotifierBot is a notification system that monitors Twitch and Kick streamers and sends Telegram notifications when they start or stop streaming. For Twitch, it supports two EventSub transport modes: **conduit** (persistent WebSocket connection) or **webhook** (HTTP callback). Kick uses webhook integration. Provider transports and provider subscription bookkeeping live in isolated services; the backend owns Telegram, PostgreSQL and the REST API. Events flow through NATS JetStream, and subscription changes use NATS request/reply.
+TwitchNotifierBot is a notification system that monitors Twitch and Kick streamers and sends Telegram notifications when they start or stop streaming. For Twitch, it supports two EventSub transport modes: **conduit** (persistent WebSocket connection) or **webhook** (HTTP callback). Kick uses webhook integration. Provider transports and provider subscription bookkeeping live in isolated services; the backend owns Telegram, PostgreSQL and the REST API. Events flow through NATS JetStream, subscription control uses gRPC via @grpc/grpc-js, and provider webhooks terminate in the owning EventSub service.
 
 ### Key Features
 - Real-time Twitch and Kick stream notifications via Telegram
@@ -35,6 +35,7 @@ TwitchNotifierBot is a notification system that monitors Twitch and Kick streame
 
 2. Install dependencies for the services you plan to run:
    ```bash
+   (cd apps/shared && bun install)
    (cd apps/backend && bun install)
    (cd apps/twitch-eventsub && bun install)
    (cd apps/kick-eventsub && bun install)
@@ -73,8 +74,10 @@ Local URLs:
 | --- | --- |
 | Mini App | `http://localhost:3001` |
 | Backend API | `http://localhost:3000/api/v1` |
-| Twitch EventSub health | `http://localhost:3010/health` |
-| Kick EventSub health | `http://localhost:3011/health` |
+| Twitch EventSub gRPC | `localhost:3010` |
+| Kick EventSub gRPC | `localhost:3011` |
+| Twitch webhook | `http://localhost:3012/webhook/twitch` |
+| Kick webhook | `http://localhost:3013/webhook/kick` |
 | PostgreSQL | `localhost:54322` (default) |
 | NATS | `localhost:4222` (default) |
 
@@ -114,9 +117,9 @@ processes (`postgres` → `localhost:54322`, `nats://nats:4222` →
 docker compose -f docker-compose.dev.yml up --build
 ```
 
-The stack is available on `http://localhost:3000`; Caddy forwards the Mini App,
-`API_PATH`, and provider webhooks to the backend container. The backend relays
-webhook requests to the owning EventSub service over NATS.
+The stack is available on `http://localhost:3000`; Caddy forwards the Mini App
+and `API_PATH` to the backend container, and each provider webhook path directly
+to its EventSub service.
 
 Individual processes can still be run manually:
 ```bash
@@ -135,10 +138,18 @@ docker compose up -d --remove-orphans
 ### Type checking
 Each service has its own package and lockfile:
 ```bash
+(cd apps/shared && bun run typecheck)
 (cd apps/backend && bun run typecheck && bun test)
 (cd apps/twitch-eventsub && bun run typecheck)
 (cd apps/kick-eventsub && bun run typecheck)
 (cd cli && bun run typecheck)
+```
+
+Protobuf RPC contracts (from the repository root):
+```bash
+bun install             # Buf + protoc-gen-es tooling
+bun run lint:proto
+bun run generate:proto  # writes apps/shared/src/gen
 ```
 
 Frontend commands (from `web/`):
@@ -235,7 +246,7 @@ above. Public configuration is limited to `PUBLIC_API_BASE` and
 `compose.yaml` uses **Cloudflare Tunnel as the only public entry point**:
 
 ```text
-Internet → Cloudflare (HTTPS) → cloudflared → twn (backend) / web / dbx
+Internet → Cloudflare (HTTPS) → cloudflared → twn (backend) / twitch-eventsub / kick-eventsub / web / dbx
 ```
 
 The connector makes outbound connections; no inbound HTTP/HTTPS ports are
@@ -247,9 +258,9 @@ QUIC or TCP for HTTP/2). The API and Mini App run independently:
 - Mini App: `WEB_SERVER_PORT` (default `3001`); the web image runs Astro's
   standalone Node server and does not include Caddy.
 - EventSub services: `twitch-eventsub` and `kick-eventsub` only join the
-  internal network. They consume and publish through NATS; the backend keeps
-  the public `/webhook/*` routes and forwards raw requests over NATS, so the
-  Cloudflare Tunnel routes below do not change.
+  internal network. They consume and publish through NATS and expose their own
+  public webhook listeners (`TWITCH_HTTP_PORT` / `KICK_HTTP_PORT`). The backend
+  no longer proxies provider webhooks.
 
 #### Cloudflare Tunnel setup
 
@@ -265,7 +276,8 @@ QUIC or TCP for HTTP/2). The API and Mini App run independently:
    | Hostname | Path | HTTP service |
    | --- | --- | --- |
    | `twn.infybtw.dev` | `^/api/v1(/.*)?$` | `http://twn:3000` |
-   | `twn.infybtw.dev` | `^/webhook/(kick\|twitch)$` | `http://twn:3000` |
+   | `twn.infybtw.dev` | `^/webhook/twitch$` | `http://twitch-eventsub:3012` |
+   | `twn.infybtw.dev` | `^/webhook/kick$` | `http://kick-eventsub:3013` |
    | `twn.infybtw.dev` | `^/dbx(/.*)?$` | `http://dbx:4224` |
    | `twn.infybtw.dev` | empty (all remaining paths) | `http://web:3001` |
 
@@ -273,9 +285,9 @@ QUIC or TCP for HTTP/2). The API and Mini App run independently:
    unchanged. Match the API expression to `API_PATH` if you change it, and use
    the configured internal ports if they differ from `3000`/`3001`.
    The origin hostnames are Docker service names, **not `localhost`**.
-   The backend container keeps the `twn` network alias, so existing
-   `http://twn:3000` routes remain valid. No public route is needed for the
-   EventSub containers.
+   The backend container keeps the `twn` network alias for API compatibility.
+   Webhook routes must target the EventSub containers directly; no webhook
+   traffic goes through the backend anymore.
 4. Set `WEB_APP_URL=https://twn.infybtw.dev`, `BOT_URL=https://twn.infybtw.dev`
    (webhook callback base), and `CORS_ORIGINS=https://twn.infybtw.dev`.
    Keep the frontend API base at `/api/v1` for this same-origin setup. A custom
@@ -442,50 +454,64 @@ credentials are stored in `vault.yaml` and land in the same rendered `.env`.
 ```text
 cli/                          # Bun monorepo CLI: bun dev / bun cli
 │   └── src/commands/dev.ts   # Docker infra, dependency install, service supervision
+proto/                        # Protobuf contracts for backend ↔ EventSub RPC
+├── twn/twitch/v1/eventsub.proto
+└── twn/kick/v1/eventsub.proto
 apps/
+├── shared/                   # Generated ts-proto messages + grpc-js service stubs
+│   └── src/gen/              # `bun run generate:proto` output (committed)
 ├── backend/                  # Telegram bot + PostgreSQL + REST API
 │   ├── index.ts              # Startup: DB, NATS consumer, bot, HTTP, reconcile
-│   ├── nats.ts               # JetStream stream/consumer + NATS request/reply
-│   ├── provider_subscriptions.ts # Subscription RPC client
-│   ├── provider_webhooks.ts  # Public webhook routes → EventSub services over NATS
+│   ├── nats.ts               # JetStream stream/consumer
+│   ├── eventsub_clients.ts   # gRPC clients for both EventSub services
+│   ├── provider_subscriptions.ts # Subscription RPC calls
 │   ├── events/               # JetStream consumer, Twitch/Kick business logic
 │   ├── bot/                  # Telegram bot handlers
 │   ├── http/                 # User-facing REST API (v1)
 │   ├── database/             # Drizzle schema and queries
 │   └── services/             # Shared business logic (bot + API)
 ├── twitch-eventsub/          # Twitch app token, conduit/WebSocket or webhook
-│   ├── src/index.ts          # Transport startup, HTTP health, RPC
+│   ├── src/index.ts          # Transport startup + gRPC server
+│   ├── src/grpc.ts           # gRPC service implementation
+│   ├── src/http.ts           # Public webhook + health listener
 │   ├── src/shards.ts         # Conduit WebSocket reconnect/liveness
 │   ├── src/subscriptions.ts  # EventSub subscription reconciliation
 │   ├── src/webhook.ts        # Twitch webhook verification + publishing
-│   └── src/nats.ts           # JetStream publisher + NATS RPC server
+│   └── src/nats.ts           # JetStream publisher
 └── kick-eventsub/            # Kick app token, webhook verification, subscriptions
-    ├── src/index.ts          # HTTP + RPC startup
+    ├── src/index.ts          # gRPC server startup
+    ├── src/grpc.ts           # gRPC service implementation
+    ├── src/http.ts           # Public webhook + health listener
     ├── src/webhook.ts        # Kick signature verification + publishing
     ├── src/subscriptions.ts  # Kick event subscriptions
-    └── src/nats.ts           # JetStream publisher + NATS RPC server
+    └── src/nats.ts           # JetStream publisher
 web/                          # Telegram Mini App (Astro 7 + Tailwind 4, Node SSR)
 ```
 
 Event flow:
 
 ```text
-Twitch EventSub (conduit or webhook) ─┐
-                                      ├─→ twitch-eventsub ─┐
-Kick webhook ─────────────────────────┼─→ kick-eventsub ───┼─→ NATS JetStream (TWN_EVENTS)
-                                      │                   │
-                                      └─→ backend proxy ──┘         │
-                                                                     ▼
-                                                     backend durable consumer
-                                                     (PostgreSQL + Telegram)
+Twitch EventSub (conduit or webhook) ─→ twitch-eventsub ─┐
+Kick webhook ─────────────────────────→ kick-eventsub ───┼─→ NATS JetStream (TWN_EVENTS)
+                                                          │
+                                                          ▼
+                                          backend durable consumer
+                                          (PostgreSQL + Telegram)
+
+backend ── gRPC ──→ twitch-eventsub / kick-eventsub
+          (subscription management)
 ```
 
 - `twn.events.twitch` and `twn.events.kick` carry verified notifications.
 - `twn.events.twitch.reconnect` carries reconnect diagnostics for the admin UI.
 - `twn.events.twitch.revocation` asks the backend to decide whether a revoked
   subscription still has followers.
-- `twn.rpc.twitch.*` / `twn.rpc.kick.*` are core NATS request/reply calls for
-  listing, adding, deleting and reconciling provider subscriptions.
+- `twn.twitch.v1.TwitchEventSubService` and `twn.kick.v1.KickEventSubService` are
+  gRPC services for listing, adding, deleting and reconciling subscriptions.
+- Public provider webhooks are served by the EventSub services themselves on
+  their own HTTP ports; the backend exposes only the API.
+- Protobuf sources live in `proto/`; `bun run generate:proto` writes generated
+  TypeScript to `apps/shared`, which all three Bun services import as `@twn/shared`.
 
 The backend remains the only process with PostgreSQL access. Provider services
 own tokens, transports and subscription bookkeeping, but never read the
@@ -498,10 +524,14 @@ database: the backend sends the current channel list with reconcile requests.
 - **[@grammyjs/conversations](https://grammy.dev/plugins/conversations)** (^2.1.1) - Conversation management for Telegram bots
 - **[@grammyjs/storage-file](https://grammy.dev/plugins/storage-file)** (^2.5.1) - File-based session storage
 - **[drizzle-orm](https://orm.drizzle.team/)** (^0.45.2) - TypeScript ORM for PostgreSQL
-- **[elysia](https://elysiajs.com/)** (^1.4.29) - REST API and public webhook proxy
+- **[elysia](https://elysiajs.com/)** (^1.4.29) - User-facing REST API
 - **[@nats-io/nats-core](https://github.com/nats-io/nats.js)** (3.5.0) - NATS core client, JetStream event bus and RPC
 - **[@nats-io/jetstream](https://github.com/nats-io/nats.js)** (3.5.0) - JetStream streams, consumers and publishing
 - **[@nats-io/transport-node](https://github.com/nats-io/nats.js)** (3.5.0) - Node/Bun TCP transport
+- **[@bufbuild/protobuf](https://github.com/bufbuild/protobuf-es)** (2.17.0) - Protobuf wire runtime used by generated code
+- **[@grpc/grpc-js](https://github.com/grpc/grpc-node)** (1.14.7) - Standard Node/Bun gRPC client and server
+- **[ts-proto](https://github.com/stephenh/ts-proto)** (2.23.11) - TypeScript Protobuf and grpc-js client/server code generation
+- **[Buf](https://buf.build/)** (1.75.0) - Protobuf linting and code generation
 - **[ws](https://github.com/websockets/ws)** (8.18.3) - Twitch conduit WebSocket client
 - **[pg](https://node-postgres.com/)** (^8.22.0) - PostgreSQL client
 - Custom logger (`apps/backend/logger.ts`) - Zero-dependency logger with json/pretty/plain formats, compatible with Grafana Alloy/Loki

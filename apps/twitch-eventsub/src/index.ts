@@ -11,8 +11,8 @@ import { getAppToken } from "./auth";
 import { createConduit } from "./conduits";
 import { connectWebSocket } from "./shards";
 import { connectNats } from "./nats";
+import { startGrpcServer } from "./grpc";
 import { startHttpServer } from "./http";
-import { startSubscriptionRpc } from "./rpc";
 import logger from "./logger";
 
 const log = logger.getSubLogger({ name: "startup" });
@@ -57,8 +57,8 @@ async function main(): Promise<void> {
     await withRetry("connectWebSocket", () => connectWebSocket(TWITCH_WS));
   }
 
+  startGrpcServer();
   startHttpServer();
-  await startSubscriptionRpc();
 
   log.info("Twitch EventSub service ready", {
     transport: TWITCH_EVENT_TRANSPORT,

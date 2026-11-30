@@ -12,7 +12,9 @@ export const TWITCH_EVENT_TRANSPORT: string = process.env.TWITCH_EVENT_TRANSPORT
 export const TWITCH_WEBHOOK_PATH = "/webhook/twitch" as const;
 export const TWITCH_WEBHOOK_SECRET: string = process.env.TWITCH_WEBHOOK_SECRET || "";
 export const BOT_URL: string = process.env.BOT_URL || "";
-export const TWITCH_HTTP_PORT: number = Number(process.env.TWITCH_HTTP_PORT || 3010);
+export const TWITCH_GRPC_PORT: number = Number(process.env.TWITCH_GRPC_PORT || 3010);
+/** Public provider webhook listener (also serves /health). */
+export const TWITCH_HTTP_PORT: number = Number(process.env.TWITCH_HTTP_PORT || 3012);
 
 export const NATS_URL: string = process.env.NATS_URL || "nats://nats:4222";
 export const NATS_EVENTS_STREAM: string = process.env.NATS_EVENTS_STREAM || "TWN_EVENTS";

@@ -17,9 +17,11 @@
   "dependencies": {
     "@grammyjs/conversations": "^2.1.1",
     "@grammyjs/storage-file": "^2.5.1",
+    "@grpc/grpc-js": "1.14.7",
     "@nats-io/jetstream": "3.5.0",
     "@nats-io/nats-core": "3.5.0",
     "@nats-io/transport-node": "3.5.0",
+    "@twn/shared": "file:../shared",
     "drizzle-orm": "^0.45.2",
     "elysia": "^1.4.29",
     "grammy": "^1.42.0",

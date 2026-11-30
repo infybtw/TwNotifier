@@ -11,8 +11,7 @@ mock.module("./config", () => ({
   setKickAppToken: async () => {},
   NATS_URL: "nats://localhost:4222",
   NATS_EVENTS_STREAM: "TWN_EVENTS",
-  KICK_HTTP_PORT: 3011,
-  KICK_WEBHOOK_PATH: "/webhook/kick",
+  KICK_GRPC_PORT: 3011,
 }));
 mock.module("./auth", () => ({ getKickAppToken: async () => {} }));
 mock.module("./logger", () => ({ default: { getSubLogger: () => ({ info() {}, warn() {}, error() {} }) } }));

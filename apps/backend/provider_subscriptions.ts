@@ -1,11 +1,14 @@
-import { getChannelByChannelIdAndPlatform, getChannelFollowersByChannelIdAndPlatform, getChannelsWithFollowersByPlatform } from "./database/db";
+import type { EventSubSubscription as TwitchProtoSubscription } from "@twn/shared/gen/twn/twitch/v1/eventsub";
+import type { KickSubscription as KickProtoSubscription } from "@twn/shared/gen/twn/kick/v1/eventsub";
+import {
+  getChannelByChannelIdAndPlatform,
+  getChannelFollowersByChannelIdAndPlatform,
+  getChannelsWithFollowersByPlatform,
+} from "./database/db";
+import { kickEventSubClient, twitchEventSubClient } from "./eventsub_clients";
 import logger from "./logger";
-import { requestRpc } from "./nats";
 
 const log = logger.getSubLogger({ name: "provider-subscriptions" });
-
-const TWITCH_RPC = "twn.rpc.twitch.subscriptions";
-const KICK_RPC = "twn.rpc.kick.subscriptions";
 
 export type ProgressCallback = (progress: { current: number; total: number; phase: string }) => void;
 
@@ -40,19 +43,61 @@ function providerFailure(service: "twitch" | "kick", error: unknown): number {
   return -1;
 }
 
+function mapTwitchSubscription(subscription: TwitchProtoSubscription): TwitchEventSubSubscription {
+  return {
+    id: subscription.id,
+    status: subscription.status as TwitchEventSubSubscription["status"],
+    type: subscription.type,
+    version: subscription.version,
+    condition: { ...subscription.condition },
+    created_at: subscription.createdAt,
+    cost: subscription.cost,
+    transport: {
+      method: (subscription.transport?.method || "conduit") as TwitchEventSubSubscription["transport"]["method"],
+      callback: subscription.transport?.callback,
+      session_id: subscription.transport?.sessionId,
+      connected_at: subscription.transport?.connectedAt,
+      disconnected_at: subscription.transport?.disconnectedAt,
+      conduit_id: subscription.transport?.conduitId,
+    },
+  };
+}
+
+function mapKickSubscription(subscription: KickProtoSubscription): KickSubscription {
+  return {
+    app_id: subscription.appId,
+    broadcaster_user_id: Number(subscription.broadcasterUserId),
+    created_at: subscription.createdAt,
+    event: subscription.event,
+    id: subscription.id,
+    method: subscription.method,
+    updated_at: subscription.updatedAt,
+    version: subscription.version,
+  };
+}
+
+function twitchChannelRequests(channels: ChannelRef[]) {
+  return channels.map((channel) => ({
+    channelId: BigInt(channel.channelId),
+    channelName: channel.channelName,
+  }));
+}
+
 // --- Twitch ---------------------------------------------------------------
 
 export async function getEventSubList(): Promise<TwitchEventSubSubscription[]> {
-  return requestRpc<TwitchEventSubSubscription[]>(`${TWITCH_RPC}.list`);
+  const response = await twitchEventSubClient.listSubscriptions();
+  return response.subscriptions.map(mapTwitchSubscription);
 }
 
 export async function subscribeToChannelOnline(broadcasterId: number, broadcaster_name: string): Promise<number> {
   try {
-    return await requestRpc<number>(`${TWITCH_RPC}.add`, {
-      channelId: broadcasterId,
+    const response = await twitchEventSubClient.addSubscription({
+      channelId: BigInt(broadcasterId),
       channelName: broadcaster_name,
       type: "stream.online",
     });
+    return response.status;
   } catch (error) {
     return providerFailure("twitch", error);
   }
@@ -60,11 +105,12 @@ export async function subscribeToChannelOnline(broadcasterId: number, broadcaste
 
 export async function subscribeToChannelOffline(broadcasterId: number, broadcaster_name: string): Promise<number> {
   try {
-    return await requestRpc<number>(`${TWITCH_RPC}.add`, {
-      channelId: broadcasterId,
+    const response = await twitchEventSubClient.addSubscription({
+      channelId: BigInt(broadcasterId),
       channelName: broadcaster_name,
       type: "stream.offline",
     });
+    return response.status;
   } catch (error) {
     return providerFailure("twitch", error);
   }
@@ -72,11 +118,12 @@ export async function subscribeToChannelOffline(broadcasterId: number, broadcast
 
 export async function subscribeToChannelUpdate(broadcasterId: number, broadcaster_name: string): Promise<number> {
   try {
-    return await requestRpc<number>(`${TWITCH_RPC}.add`, {
-      channelId: broadcasterId,
+    const response = await twitchEventSubClient.addSubscription({
+      channelId: BigInt(broadcasterId),
       channelName: broadcaster_name,
       type: "channel.update",
     });
+    return response.status;
   } catch (error) {
     return providerFailure("twitch", error);
   }
@@ -113,14 +160,15 @@ export async function deleteSubs(
   onProgress?: ProgressCallback,
 ): Promise<void> {
   for (let i = 0; i < subs.length; i++) {
-    await requestRpc<{ deleted: number }>(`${TWITCH_RPC}.delete`, { ids: [subs[i].id] });
+    await twitchEventSubClient.deleteSubscriptions({ ids: [subs[i].id] });
     onProgress?.({ current: i + 1, total: subs.length, phase: "Deleting subscriptions" });
   }
 }
 
 export async function subscribeToShardDisabled(): Promise<number> {
   try {
-    return await requestRpc<number>(`${TWITCH_RPC}.shard-disabled`);
+    const response = await twitchEventSubClient.ensureShardDisabled({});
+    return response.status;
   } catch (error) {
     return providerFailure("twitch", error);
   }
@@ -128,11 +176,10 @@ export async function subscribeToShardDisabled(): Promise<number> {
 
 /** Delegates transport repair/creation to the Twitch service on startup. */
 export async function reconcileTwitchSubscriptions(): Promise<{ deleted: number; created: number }> {
-  return requestRpc<{ deleted: number; created: number }>(
-    `${TWITCH_RPC}.reconcile`,
-    { channels: await twitchChannels() },
-    30 * 60 * 1_000,
-  );
+  const response = await twitchEventSubClient.reconcileSubscriptions({
+    channels: twitchChannelRequests(await twitchChannels()),
+  });
+  return { deleted: response.deleted, created: response.created };
 }
 
 /** Recreates a revoked subscription when the channel still has an audience. */
@@ -168,12 +215,14 @@ export async function resubscribeRevoked(subscription: any): Promise<void> {
 // --- Kick -----------------------------------------------------------------
 
 export async function getKickSubscriptions(): Promise<KickSubscription[]> {
-  return requestRpc<KickSubscription[]>(`${KICK_RPC}.list`);
+  const response = await kickEventSubClient.listSubscriptions();
+  return response.subscriptions.map(mapKickSubscription);
 }
 
 export async function subscribeToKickChannelOnline(broadcasterId: number): Promise<number> {
   try {
-    return await requestRpc<number>(`${KICK_RPC}.add`, { channelId: broadcasterId });
+    const response = await kickEventSubClient.addSubscription({ channelId: BigInt(broadcasterId) });
+    return response.status;
   } catch (error) {
     return providerFailure("kick", error);
   }
@@ -187,7 +236,7 @@ export async function subscribeToKickChannelsOnline(channelIds: number[], onProg
 }
 
 export async function deleteKickSubscription(sub: KickSubscription): Promise<void> {
-  await requestRpc<{ deleted: number }>(`${KICK_RPC}.delete`, { ids: [sub.id] });
+  await kickEventSubClient.deleteSubscriptions({ ids: [sub.id] });
 }
 
 export async function deleteKickSubscriptions(
@@ -203,9 +252,8 @@ export async function deleteKickSubscriptions(
 /** Delegates transport repair/creation to the Kick service on startup. */
 export async function reconcileKickSubscriptions(): Promise<{ created: number }> {
   const channels = await getChannelsWithFollowersByPlatform("kick");
-  return requestRpc<{ created: number }>(
-    `${KICK_RPC}.reconcile`,
-    { channelIds: channels.map((channel) => channel.channel_id) },
-    30 * 60 * 1_000,
-  );
+  const response = await kickEventSubClient.reconcileSubscriptions({
+    channelIds: channels.map((channel) => BigInt(channel.channel_id)),
+  });
+  return { created: response.created };
 }

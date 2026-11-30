@@ -8,7 +8,7 @@ import { Service, aborted, interruptSignal, isListening, waitForPort } from '../
 
 const COMPOSE_FILE = 'docker-compose.dev.yml'
 const ROOT = process.cwd()
-const INSTALL_DIRS = ['apps/backend', 'apps/twitch-eventsub', 'apps/kick-eventsub', 'web']
+const INSTALL_DIRS = ['apps/shared', 'apps/backend', 'apps/twitch-eventsub', 'apps/kick-eventsub', 'web']
 const DEFAULT_POSTGRES_PORT = 54322
 const DEFAULT_NATS_PORT = 4222
 const DEFAULT_HTTP_PORT = 3000
@@ -175,6 +175,8 @@ async function startInfra(signal: AbortSignal): Promise<InfraPorts | undefined> 
 function serviceGroups(watch: boolean, skipWeb: boolean, ports?: InfraPorts): Service[][] {
 	const bun = watch ? ['bun', '--watch'] : ['bun']
 	const commonEnv = { NATS_URL: localNatsUrl(ports?.nats) }
+	const twitchRpcAddr = process.env.DEV_TWITCH_EVENTSUB_ADDR || `localhost:${process.env.TWITCH_GRPC_PORT || '3010'}`
+	const kickRpcAddr = process.env.DEV_KICK_EVENTSUB_ADDR || `localhost:${process.env.KICK_GRPC_PORT || '3011'}`
 
 	const groups: Service[][] = [
 		[
@@ -187,6 +189,8 @@ function serviceGroups(watch: boolean, skipWeb: boolean, ports?: InfraPorts): Se
 					POSTGRES_HOST: localPostgresHost(),
 					POSTGRES_PORT: String(ports?.postgres ?? localPostgresPort()),
 					CORS_ORIGINS: localCorsOrigins(),
+					TWITCH_EVENTSUB_ADDR: twitchRpcAddr,
+					KICK_EVENTSUB_ADDR: kickRpcAddr,
 				},
 			}),
 			new Service({
@@ -287,8 +291,10 @@ function printUrls(skipWeb: boolean, ports?: InfraPorts) {
 	const lines = [
 		'',
 		`Backend API:      http://localhost:${apiPort}${apiPath}`,
-		'Twitch EventSub:  http://localhost:3010/health',
-		'Kick EventSub:    http://localhost:3011/health',
+		`Twitch EventSub:  localhost:${process.env.TWITCH_GRPC_PORT || '3010'} (gRPC)`,
+		`Kick EventSub:    localhost:${process.env.KICK_GRPC_PORT || '3011'} (gRPC)`,
+		`Twitch webhook:   http://localhost:${process.env.TWITCH_HTTP_PORT || '3012'}/webhook/twitch`,
+		`Kick webhook:     http://localhost:${process.env.KICK_HTTP_PORT || '3013'}/webhook/kick`,
 	]
 	if (!skipWeb) lines.push('Mini App:         http://localhost:3001')
 	lines.push(`PostgreSQL:       localhost:${ports?.postgres ?? localPostgresPort()}`, `NATS:             localhost:${ports?.nats ?? localNatsPort()}`, '')

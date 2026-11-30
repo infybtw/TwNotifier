@@ -1,0 +1,68 @@
+syntax = "proto3";
+
+package twn.kick.v1;
+
+message KickSubscription {
+  string id = 1;
+  string app_id = 2;
+  int64 broadcaster_user_id = 3;
+  string event = 4;
+  int32 version = 5;
+  string method = 6;
+  string created_at = 7;
+  string updated_at = 8;
+}
+
+message ListSubscriptionsRequest {}
+
+message ListSubscriptionsResponse {
+  repeated KickSubscription subscriptions = 1;
+}
+
+message AddSubscriptionRequest {
+  int64 channel_id = 1;
+}
+
+message AddSubscriptionResponse {
+  int32 status = 1;
+}
+
+message DeleteSubscriptionsRequest {
+  repeated string ids = 1;
+}
+
+message DeleteSubscriptionsResponse {
+  int32 deleted = 1;
+}
+
+message ReconcileSubscriptionsRequest {
+  repeated int64 channel_ids = 1;
+}
+
+message ReconcileSubscriptionsResponse {
+  int32 created = 1;
+}
+
+message EnsureMetadataRequest {
+  repeated int64 channel_ids = 1;
+}
+
+message EnsureMetadataResponse {
+  bool ok = 1;
+}
+
+message GetStatusRequest {}
+
+message GetStatusResponse {
+  int32 total = 1;
+  int32 livestream = 2;
+}
+
+service KickEventSubService {
+  rpc ListSubscriptions(ListSubscriptionsRequest) returns (ListSubscriptionsResponse);
+  rpc AddSubscription(AddSubscriptionRequest) returns (AddSubscriptionResponse);
+  rpc DeleteSubscriptions(DeleteSubscriptionsRequest) returns (DeleteSubscriptionsResponse);
+  rpc ReconcileSubscriptions(ReconcileSubscriptionsRequest) returns (ReconcileSubscriptionsResponse);
+  rpc EnsureMetadata(EnsureMetadataRequest) returns (EnsureMetadataResponse);
+  rpc GetStatus(GetStatusRequest) returns (GetStatusResponse);
+}
