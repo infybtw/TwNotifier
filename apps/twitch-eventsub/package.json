@@ -1,0 +1,20 @@
+{
+  "name": "twn-twitch-eventsub",
+  "module": "src/index.ts",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "dev": "bun run src/index.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@types/bun": "1.3.14",
+    "typescript": "5.9.3"
+  },
+  "dependencies": {
+    "@nats-io/jetstream": "3.5.0",
+    "@nats-io/nats-core": "3.5.0",
+    "@nats-io/transport-node": "3.5.0",
+    "ws": "8.18.3"
+  }
+}
