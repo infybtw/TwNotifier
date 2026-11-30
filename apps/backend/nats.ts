@@ -43,6 +43,12 @@ export async function connectNats(): Promise<void> {
 
   void (async () => {
     for await (const status of connection!.status()) {
+      // Heartbeats are emitted every pingInterval; logging them floods the logs.
+      if (status.type === "ping") continue;
+      if (status.type === "error") {
+        log.error("NATS status", { type: status.type, error_message: status.error.message });
+        continue;
+      }
       log.info("NATS status", { type: status.type, data: "data" in status ? status.data : undefined });
     }
   })();
