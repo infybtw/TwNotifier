@@ -63,6 +63,14 @@ function safePhotoUrl(photoUrl: string): string {
   return `${url.origin}${url.pathname}`;
 }
 
+async function fetchStreamPreviewFile(photoUrl: string): Promise<InputFile> {
+  const response = await fetch(photoUrl, { cache: "no-store" });
+  if (!response.ok) {
+    throw new Error(`stream preview request failed with HTTP ${response.status}`);
+  }
+  return new InputFile(new Uint8Array(await response.arrayBuffer()), "stream-preview.jpg");
+}
+
 async function sendStreamOnlineMessage(
   userId: number,
   platform: "twitch" | "kick",
@@ -72,7 +80,10 @@ async function sendStreamOnlineMessage(
 ): Promise<boolean> {
   if (photoUrl) {
     try {
-      await bot.api.sendPhoto(userId, photoUrl, {
+      // Kick rejects cache-busting query params and Telegram caches remote
+      // photos by URL, so upload Kick previews as files instead of URLs.
+      const photo = platform === "kick" ? await fetchStreamPreviewFile(photoUrl) : photoUrl;
+      await bot.api.sendPhoto(userId, photo, {
         caption: text,
         parse_mode: "HTML",
         reply_markup: keyboard,

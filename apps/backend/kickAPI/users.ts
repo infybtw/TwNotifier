@@ -6,6 +6,7 @@ import { getKickAppToken } from "./auth"
 const log = logger.getSubLogger({ name: "kickAPI:users"})
 
 const STREAM_PREVIEW_RETRY_MS = 5_000;
+const STREAM_PREVIEW_MAX_WAIT_MS = 60_000;
 
 
 export interface KickOnlineChannel {
@@ -85,29 +86,20 @@ export async function getKickChannelByUsername(username: string, attempt = 0): P
   return getKickChannelByUsername(username, attempt + 1);
 }
 
-export function getKickStreamPreviewUrl(thumbnailUrl: string, timestamp = Date.now()): string {
-  const url = new URL(thumbnailUrl);
-  // Kick updates the preview at the same URL. Prevent Telegram from reusing a
-  // cached frame from an earlier notification.
-  url.searchParams.set("t", String(timestamp));
-  return url.toString();
-}
-
-async function isKickStreamPreviewAvailable(thumbnailUrl: string): Promise<boolean> {
-  try {
-    const response = await fetch(getKickStreamPreviewUrl(thumbnailUrl), {
-      method: "HEAD",
-      cache: "no-store",
-    });
-    return response.ok;
-  } catch (error) {
-    log.warn("stream preview availability check failed", { error });
-    return false;
-  }
+/**
+ * Kick rejects unknown query parameters on its thumbnail endpoint with HTTP
+ * 400, so the URL must be passed through unchanged. Telegram cache busting is
+ * handled by uploading the fetched image instead of sending the URL itself.
+ */
+export function getKickStreamPreviewUrl(thumbnailUrl: string): string {
+  return new URL(thumbnailUrl).toString();
 }
 
 /** Waits for Kick to generate a preview, unless the stream has ended first. */
 export async function waitForKickStreamPreview(channelName: string): Promise<string | null> {
+  const deadline = Date.now() + STREAM_PREVIEW_MAX_WAIT_MS;
+  let lastFailure = "preview is not available yet";
+
   while (true) {
     try {
       const channel = (await getKickChannelByUsername(channelName)).data?.[0];
@@ -118,11 +110,27 @@ export async function waitForKickStreamPreview(channelName: string): Promise<str
         return null;
       }
 
-      if (stream.thumbnail && await isKickStreamPreviewAvailable(stream.thumbnail)) {
-        return stream.thumbnail;
+      if (stream.thumbnail) {
+        const response = await fetch(getKickStreamPreviewUrl(stream.thumbnail), {
+          method: "HEAD",
+          cache: "no-store",
+        });
+        if (response.ok) return stream.thumbnail;
+        lastFailure = `HTTP ${response.status}`;
+      } else {
+        lastFailure = "thumbnail is missing";
       }
     } catch (error) {
+      lastFailure = error instanceof Error ? error.message : String(error);
       log.warn("failed to fetch stream while waiting for preview", { channel_name: channelName, error });
+    }
+
+    if (Date.now() >= deadline) {
+      log.warn("stream preview unavailable, sending notification without it", {
+        channel_name: channelName,
+        reason: lastFailure,
+      });
+      return null;
     }
 
     await sleep(STREAM_PREVIEW_RETRY_MS);
