@@ -547,6 +547,8 @@ database: the backend sends the current channel list with reconcile requests.
 
 ## Development
 
+Pull requests are the primary review surface; automation (including n8n workflows) reacts to PR and review events.
+
 ### TypeScript Configuration
 - Target: ES2020
 - Module: ES modules (`"type": "module"` in package.json)
