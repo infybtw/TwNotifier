@@ -6,6 +6,7 @@ import type { UserSettings } from "../database/schema";
 import { formatDuration } from "../utils/time";
 import { getStreamPreviewUrl, waitForStreamPreview } from "../twitchAPI/users";
 import { getKickStreamPreviewUrl, waitForKickStreamPreview } from "../kickAPI/users";
+import { generateKickStreamPlaceholder } from "../services/kick_placeholder";
 import { botInstance as bot } from "./bot";
 
 const log = logger.getSubLogger({ name: "bot:sender" });
@@ -76,14 +77,17 @@ async function sendStreamOnlineMessage(
   platform: "twitch" | "kick",
   text: string,
   keyboard: InlineKeyboard,
-  photoUrl?: string,
+  photo?: string | InputFile,
 ): Promise<boolean> {
-  if (photoUrl) {
+  if (photo) {
     try {
       // Kick rejects cache-busting query params and Telegram caches remote
       // photos by URL, so upload Kick previews as files instead of URLs.
-      const photo = platform === "kick" ? await fetchStreamPreviewFile(photoUrl) : photoUrl;
-      await bot.api.sendPhoto(userId, photo, {
+      // A generated placeholder is already an InputFile and uploads directly.
+      const upload = typeof photo === "string"
+        ? platform === "kick" ? await fetchStreamPreviewFile(photo) : photo
+        : photo;
+      await bot.api.sendPhoto(userId, upload, {
         caption: text,
         parse_mode: "HTML",
         reply_markup: keyboard,
@@ -94,7 +98,7 @@ async function sendStreamOnlineMessage(
       log.error("failed to send stream preview photo, falling back to text message", {
         user_id: userId,
         platform,
-        photo_url: safePhotoUrl(photoUrl),
+        photo: typeof photo === "string" ? safePhotoUrl(photo) : "generated-placeholder",
         error: describeSendError(err),
       });
     }
@@ -335,7 +339,13 @@ export function sendKickStreamCategoryChangedNotificationToUsers(channelId: numb
   return sendStreamUpdateNotification("kick", channelId, channelName, "notifications.stream_category_changed", "category_change_notification", "stream_category_changed", category);
 }
 
-export async function sendKickStreamOnlineNotificationToUsers(channel_id: number, channel_name: string, title: string) {
+export async function sendKickStreamOnlineNotificationToUsers(
+  channel_id: number,
+  channel_name: string,
+  title: string,
+  options?: { avatarUrl?: string | null; displayName?: string },
+) {
+    const placeholderNickname = options?.displayName?.trim() || channel_name;
     const followers = await getChannelFollowersByChannelIdAndPlatform(channel_id, "kick");
     const recipients: { userId: number; settings: UserSettings }[] = [];
 
@@ -359,7 +369,7 @@ export async function sendKickStreamOnlineNotificationToUsers(channel_id: number
     const sendNotification = async (
       userId: number,
       settings: UserSettings,
-      previewUrl?: string,
+      photo?: string | InputFile,
     ): Promise<void> => {
       const locale = (settings.language as Locale) || "ru";
       const streamUrl = `https://kick.com/${channel_name}`;
@@ -375,7 +385,7 @@ export async function sendKickStreamOnlineNotificationToUsers(channel_id: number
           "kick",
           text,
           keyboard,
-          previewUrl ? getKickStreamPreviewUrl(previewUrl) : undefined,
+          photo,
         );
         log.info("notification sent", {
           platform: "kick",
@@ -404,8 +414,36 @@ export async function sendKickStreamOnlineNotificationToUsers(channel_id: number
       (async () => {
         if (previewRecipients.length === 0) return;
         const previewUrl = await waitForKickStreamPreview(channel_name);
+        let photo: string | InputFile | undefined = previewUrl
+          ? getKickStreamPreviewUrl(previewUrl)
+          : undefined;
+
+        // Kick often lags behind the live event and has no thumbnail for the
+        // first minute. Send a generated avatar card instead of a text-only
+        // notification so preview-enabled recipients still get a photo.
+        if (!photo) {
+          try {
+            const placeholder = await generateKickStreamPlaceholder({
+              nickname: placeholderNickname,
+              handle: channel_name,
+              avatarUrl: options?.avatarUrl,
+            });
+            photo = new InputFile(placeholder, "kick-stream-placeholder.jpg");
+            log.info("kick stream preview unavailable, sending generated placeholder", {
+              channel_id: channel_id,
+              channel_name: channel_name,
+            });
+          } catch (error) {
+            log.error("failed to generate kick stream placeholder, sending text only", {
+              channel_id: channel_id,
+              channel_name: channel_name,
+              error,
+            });
+          }
+        }
+
         for (const recipient of previewRecipients) {
-          await sendNotification(recipient.userId, recipient.settings, previewUrl ?? undefined);
+          await sendNotification(recipient.userId, recipient.settings, photo);
         }
       })(),
     ]);

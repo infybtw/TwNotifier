@@ -45,7 +45,12 @@ function metadata(): Record<string, unknown> {
 
 function status(isLive: boolean): Record<string, unknown> {
   return {
-    broadcaster: { user_id: 123, channel_slug: "streamer" },
+    broadcaster: {
+      user_id: 123,
+      channel_slug: "streamer",
+      username: "Streamer",
+      profile_picture: "https://files.kick.test/avatar.webp",
+    },
     is_live: isLive,
     title: "Initial title",
     started_at: startedAt,
@@ -119,5 +124,8 @@ test("stores category baseline on stream start and sends online only for a new s
   start.mockResolvedValue(true);
   await handleKickEvent("livestream.status.updated", status(true) as any);
   expect(start).toHaveBeenCalledWith(123, "Initial title", startedAt, "Games");
-  expect(online).toHaveBeenCalledWith(123, "streamer", "Initial title");
+  expect(online).toHaveBeenCalledWith(123, "streamer", "Initial title", {
+    avatarUrl: "https://files.kick.test/avatar.webp",
+    displayName: "Streamer",
+  });
 });

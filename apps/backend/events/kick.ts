@@ -77,6 +77,10 @@ export async function handleKickEvent(eventType: string, payload: KickWebhookPay
               payload.broadcaster.user_id,
               payload.broadcaster.channel_slug,
               payload.title,
+              {
+                avatarUrl: payload.broadcaster.profile_picture,
+                displayName: payload.broadcaster.username,
+              },
             );
           }
           break;
