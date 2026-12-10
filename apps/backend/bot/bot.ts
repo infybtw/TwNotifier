@@ -73,7 +73,10 @@ botInstance.use(cRouter);
 botInstance.on("message:write_access_allowed", async (ctx) => {
   const userId = ctx.from?.id;
   if (!userId) return;
-  await markChatDeliveryEnabled(userId);
+  await markChatDeliveryEnabled(userId, {
+    username: ctx.from?.username ?? null,
+    firstName: ctx.from?.first_name ?? null,
+  });
   log.info("write access allowed", { user_id: userId });
 });
 

@@ -5,6 +5,12 @@ import { admin_keys, AdminKey, admin_settings, AdminSettings, Channel, channels,
 import { and, asc, count, desc, eq, inArray, isNull, like, lt, or, sql } from "drizzle-orm";
 import logger from "../logger";
 import { eventsub_reconnects, type EventSubReconnect, type NewEventSubReconnect } from "./schema";
+import { withMissingUserRecovery } from "./pg_errors";
+
+export interface UserIdentity {
+  username?: string | null;
+  firstName?: string | null;
+}
 
 const sqlConnect = new SQL(DATABASE_URL)
 const db = drizzle(sqlConnect)
@@ -210,6 +216,27 @@ export async function getFollowsWithChannelByUserId(user_id: number) {
   return result;
 }
 
+/**
+ * Ensures a user row (and its default settings row) exists without overwriting
+ * an existing user's profile fields. Used for lazy registration when PG rejects
+ * a write with a missing-user FK violation (e.g. user skipped /start).
+ */
+export async function ensureUserExists(user_id: number, identity?: UserIdentity): Promise<void> {
+  await db.transaction(async (tx) => {
+    await tx.insert(users)
+      .values({
+        user_id,
+        username: identity?.username ?? "",
+        first_name: identity?.firstName ?? "",
+        created: new Date().toISOString(),
+      })
+      .onConflictDoNothing({ target: users.user_id });
+    await tx.insert(users_settings)
+      .values({ user_id })
+      .onConflictDoNothing({ target: users_settings.user_id });
+  });
+}
+
 async function addUser(user_id: number, username: string, first_name: string): Promise<User> {
   try {
     const result = await db.transaction(async (tx) => {
@@ -248,7 +275,7 @@ async function addChannel(channel_id: number, channel_name: string, channel_logi
   return newChannel
 }
 
-async function addFollow(user_id: number, channel_id: number, platform: Platform): Promise<UserFollow>{
+async function insertFollow(user_id: number, channel_id: number, platform: Platform): Promise<UserFollow>{
   const [userFollow] = await db.insert(users_follows)
     .values({ user_id: user_id, channel_id: channel_id, created: new Date().toISOString(), platform: platform })
     .onConflictDoNothing({ target: [users_follows.user_id, users_follows.platform, users_follows.channel_id] })
@@ -262,6 +289,22 @@ async function addFollow(user_id: number, channel_id: number, platform: Platform
     return existing
   }
   return userFollow
+}
+
+async function addFollow(
+  user_id: number,
+  channel_id: number,
+  platform: Platform,
+  userIdentity?: UserIdentity,
+): Promise<UserFollow> {
+  return withMissingUserRecovery(
+    () => insertFollow(user_id, channel_id, platform),
+    async () => {
+      log.warn("missing user on follow insert, auto-registering", { user_id, channel_id, platform });
+      await ensureUserExists(user_id, userIdentity);
+    },
+    "users_follows_user_id_users_user_id_fk",
+  );
 }
 
 export async function addAdminKey(user_id: number, key: string): Promise<AdminKey>{
@@ -322,24 +365,39 @@ export async function checkOrCreateChannel(channel_id: number, channel_name: str
   return { channel, isNew: !exist }
 }
 
-export async function checkOrCreateFollow(user_id: number, channel_id: number, platform: Platform): Promise<{follow: UserFollow, isNew: boolean}> {
+export async function checkOrCreateFollow(
+  user_id: number,
+  channel_id: number,
+  platform: Platform,
+  userIdentity?: UserIdentity,
+): Promise<{follow: UserFollow, isNew: boolean}> {
   const [exist] = await db.select().from(users_follows).where(and(eq(users_follows.user_id, user_id),eq(users_follows.channel_id, channel_id), eq(users_follows.platform, platform))).limit(1)
-  const userFollow = await addFollow(user_id, channel_id, platform)
+  const userFollow = await addFollow(user_id, channel_id, platform, userIdentity)
   return { follow: userFollow, isNew: !exist }
 }
 
-export async function makeUserAdmin(user_id: number, key: string): Promise<User | undefined> {
+export async function makeUserAdmin(
+  user_id: number,
+  key: string,
+  userIdentity?: UserIdentity,
+): Promise<User | undefined> {
   try {
-    const result = await db.transaction(async (tx) => {
-      const adminKey = await tx.select().from(admin_keys).where(eq(admin_keys.key, key)).limit(1).then(r => r[0])
-      if (!adminKey || adminKey.used) {
-        return undefined
-      }
-      await tx.update(admin_keys).set({ used: true, used_date: new Date().toISOString(), used_by: user_id }).where(eq(admin_keys.id, adminKey.id))
-      const [user] = await tx.update(users).set({ is_admin: true }).where(eq(users.user_id, user_id)).returning()
-      return user
-    })
-    return result
+    return await withMissingUserRecovery(
+      () => db.transaction(async (tx) => {
+        const adminKey = await tx.select().from(admin_keys).where(eq(admin_keys.key, key)).limit(1).then(r => r[0])
+        if (!adminKey || adminKey.used) {
+          return undefined
+        }
+        await tx.update(admin_keys).set({ used: true, used_date: new Date().toISOString(), used_by: user_id }).where(eq(admin_keys.id, adminKey.id))
+        const [user] = await tx.update(users).set({ is_admin: true }).where(eq(users.user_id, user_id)).returning()
+        return user
+      }),
+      async () => {
+        log.warn("missing user on makeUserAdmin, auto-registering", { user_id });
+        await ensureUserExists(user_id, userIdentity);
+      },
+      "admin_keys_used_by_users_user_id_fk",
+    );
   } catch (err) {
     throw new Error(`Failed to make user admin ${user_id} ${key}. ${err}`)
   }
@@ -410,13 +468,25 @@ export async function setChatDeliveryByUserId(user_id: number, chat_delivery: nu
 }
 
 /** Ensures a settings row exists even for users created concurrently. */
-export async function ensureUserSettings(user_id: number): Promise<UserSettings | undefined> {
-  const [row] = await db.insert(users_settings)
-    .values({ user_id })
-    .onConflictDoNothing({ target: users_settings.user_id })
-    .returning()
-  if (row) return row
-  return getSettingsStateByUserId(user_id)
+export async function ensureUserSettings(
+  user_id: number,
+  userIdentity?: UserIdentity,
+): Promise<UserSettings | undefined> {
+  return withMissingUserRecovery(
+    async () => {
+      const [row] = await db.insert(users_settings)
+        .values({ user_id })
+        .onConflictDoNothing({ target: users_settings.user_id })
+        .returning()
+      if (row) return row
+      return getSettingsStateByUserId(user_id)
+    },
+    async () => {
+      log.warn("missing user on settings insert, auto-registering", { user_id });
+      await ensureUserExists(user_id, userIdentity);
+    },
+    "users_settings_user_id_users_user_id_fk",
+  );
 }
 
 export async function createWebSession(tokenHash: string, userId: number, createdAt: string, expiresAt: string): Promise<WebSession> {

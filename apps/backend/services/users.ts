@@ -5,6 +5,7 @@ import {
   getUserByUserId,
   setBotBlockedStateByUserId,
   setChatDeliveryByUserId,
+  type UserIdentity,
 } from "../database/db";
 import { ServiceError } from "./errors";
 import { toChatDelivery, type ChatDelivery, type Locale } from "./types";
@@ -62,8 +63,8 @@ export async function registerUser(
  * Never call this from a client-triggered HTTP request: opening the Mini App or
  * a successful `requestWriteAccess()` callback is not proof of permission.
  */
-export async function markChatDeliveryEnabled(userId: number): Promise<void> {
-  await ensureUserSettings(userId);
+export async function markChatDeliveryEnabled(userId: number, userIdentity?: UserIdentity): Promise<void> {
+  await ensureUserSettings(userId, userIdentity);
   await setChatDeliveryByUserId(userId, 1);
   await setBotBlockedStateByUserId(userId, 0);
 }

@@ -224,7 +224,10 @@ router.command("becomeAdmin", async (ctx) => {
     return
   }
   const user_id = ctx.from?.id!
-  const updatedUser = await makeUserAdmin(user_id, key)
+  const updatedUser = await makeUserAdmin(user_id, key, {
+    username: ctx.from?.username ?? null,
+    firstName: ctx.from?.first_name ?? null,
+  })
   if (updatedUser) {
     log.warn(`User ${user_id} become admin with ${key}`)
     return ctx.reply(t("admin.activated", locale), {parse_mode: "HTML"})
