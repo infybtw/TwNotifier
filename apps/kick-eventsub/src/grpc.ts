@@ -1,4 +1,4 @@
-import * as grpc from "@grpc/grpc-js";
+import { grpc } from "@twn/shared";
 import {
   KickEventSubServiceService,
   type KickEventSubServiceServer,
