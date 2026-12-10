@@ -5,9 +5,16 @@ import logger from "../logger";
 import type { UserSettings } from "../database/schema";
 import { formatDuration } from "../utils/time";
 import { getStreamPreviewUrl, waitForStreamPreview } from "../twitchAPI/users";
-import { getKickStreamPreviewUrl, waitForKickStreamPreview } from "../kickAPI/users";
+import { fetchAvailableKickStreamPreview, getKickStreamPreviewUrl, waitForKickStreamPreview } from "../kickAPI/users";
 import { generateKickStreamPlaceholder } from "../services/kick_placeholder";
 import { botInstance as bot } from "./bot";
+import {
+  cancelKickPreviewRefresh,
+  downloadKickPreviewBytes,
+  scheduleKickPreviewRefresh,
+  type KickPlaceholderMessage,
+  type KickPreviewRefreshDeps,
+} from "./kick_preview_refresh";
 
 const log = logger.getSubLogger({ name: "bot:sender" });
 
@@ -78,7 +85,7 @@ async function sendStreamOnlineMessage(
   text: string,
   keyboard: InlineKeyboard,
   photo?: string | InputFile,
-): Promise<boolean> {
+): Promise<{ hasStreamPreview: boolean; messageId?: number }> {
   if (photo) {
     try {
       // Kick rejects cache-busting query params and Telegram caches remote
@@ -87,12 +94,12 @@ async function sendStreamOnlineMessage(
       const upload = typeof photo === "string"
         ? platform === "kick" ? await fetchStreamPreviewFile(photo) : photo
         : photo;
-      await bot.api.sendPhoto(userId, upload, {
+      const sent = await bot.api.sendPhoto(userId, upload, {
         caption: text,
         parse_mode: "HTML",
         reply_markup: keyboard,
       });
-      return true;
+      return { hasStreamPreview: true, messageId: sent.message_id };
     } catch (err) {
       if (isBotBlockedError(err)) throw err;
       log.error("failed to send stream preview photo, falling back to text message", {
@@ -109,7 +116,7 @@ async function sendStreamOnlineMessage(
     link_preview_options: { is_disabled: true },
     reply_markup: keyboard,
   });
-  return false;
+  return { hasStreamPreview: false };
 }
 
 export async function notifyAdminsAndExit(stepName: string, error: unknown): Promise<never> {
@@ -176,7 +183,7 @@ export async function sendTwitchStreamOnlineNotificationToUsers(
     try {
       // Generate the URL immediately before sending so every Telegram request
       // has a fresh cache-busting timestamp.
-      const hasStreamPreview = await sendStreamOnlineMessage(
+      const { hasStreamPreview } = await sendStreamOnlineMessage(
         userId,
         "twitch",
         text,
@@ -339,12 +346,34 @@ export function sendKickStreamCategoryChangedNotificationToUsers(channelId: numb
   return sendStreamUpdateNotification("kick", channelId, channelName, "notifications.stream_category_changed", "category_change_notification", "stream_category_changed", category);
 }
 
+const kickPreviewRefreshDeps: KickPreviewRefreshDeps = {
+  fetchPreviewUrl: fetchAvailableKickStreamPreview,
+  downloadPreview: downloadKickPreviewBytes,
+  editMessagePhoto: async (message, photoBytes) => {
+    await bot.api.editMessageMedia(
+      message.userId,
+      message.messageId,
+      {
+        type: "photo",
+        media: new InputFile(photoBytes, "stream-preview.jpg"),
+        caption: message.caption,
+        parse_mode: "HTML",
+      },
+      { reply_markup: message.keyboard },
+    );
+  },
+  onBotBlocked: async (userId) => {
+    await setBotBlockedStateByUserId(userId, 1);
+  },
+};
+
 export async function sendKickStreamOnlineNotificationToUsers(
   channel_id: number,
   channel_name: string,
   title: string,
   options?: { avatarUrl?: string | null; displayName?: string },
 ) {
+    cancelKickPreviewRefresh(channel_id);
     const placeholderNickname = options?.displayName?.trim() || channel_name;
     const followers = await getChannelFollowersByChannelIdAndPlatform(channel_id, "kick");
     const recipients: { userId: number; settings: UserSettings }[] = [];
@@ -370,7 +399,7 @@ export async function sendKickStreamOnlineNotificationToUsers(
       userId: number,
       settings: UserSettings,
       photo?: string | InputFile,
-    ): Promise<void> => {
+    ): Promise<KickPlaceholderMessage | null> => {
       const locale = (settings.language as Locale) || "ru";
       const streamUrl = `https://kick.com/${channel_name}`;
       const text = t("notifications.stream_online_kick", locale)
@@ -380,7 +409,7 @@ export async function sendKickStreamOnlineNotificationToUsers(
       const keyboard = new InlineKeyboard().url(t("platform.kick", locale), streamUrl);
 
       try {
-        const hasStreamPreview = await sendStreamOnlineMessage(
+        const { hasStreamPreview, messageId } = await sendStreamOnlineMessage(
           userId,
           "kick",
           text,
@@ -396,9 +425,14 @@ export async function sendKickStreamOnlineNotificationToUsers(
           has_stream_preview: hasStreamPreview,
         });
         await recordUserNotification({ userId, platform: "kick", channelId: channel_id, event: "stream_online", status: "sent" });
+        if (hasStreamPreview && messageId !== undefined) {
+          return { userId, messageId, caption: text, keyboard };
+        }
+        return null;
       } catch (err) {
         const status = await handleSendError(userId, "kick online notification", err);
         await recordUserNotification({ userId, platform: "kick", channelId: channel_id, event: "stream_online", status });
+        return null;
       }
     };
 
@@ -417,10 +451,11 @@ export async function sendKickStreamOnlineNotificationToUsers(
         let photo: string | InputFile | undefined = previewUrl
           ? getKickStreamPreviewUrl(previewUrl)
           : undefined;
+        let usedPlaceholder = false;
 
-        // Kick often lags behind the live event and has no thumbnail for the
-        // first minute. Send a generated avatar card instead of a text-only
-        // notification so preview-enabled recipients still get a photo.
+        // Kick often lags behind the live event and caches 404s on its CDN for
+        // several minutes. Send a generated avatar card after the short wait and
+        // schedule a delayed refresh to swap in the real frame once available.
         if (!photo) {
           try {
             const placeholder = await generateKickStreamPlaceholder({
@@ -429,6 +464,7 @@ export async function sendKickStreamOnlineNotificationToUsers(
               avatarUrl: options?.avatarUrl,
             });
             photo = new InputFile(placeholder, "kick-stream-placeholder.jpg");
+            usedPlaceholder = true;
             log.info("kick stream preview unavailable, sending generated placeholder", {
               channel_id: channel_id,
               channel_name: channel_name,
@@ -442,8 +478,16 @@ export async function sendKickStreamOnlineNotificationToUsers(
           }
         }
 
+        const sentPlaceholders: KickPlaceholderMessage[] = [];
         for (const recipient of previewRecipients) {
-          await sendNotification(recipient.userId, recipient.settings, photo);
+          const sentMessage = await sendNotification(recipient.userId, recipient.settings, photo);
+          if (usedPlaceholder && sentMessage) {
+            sentPlaceholders.push(sentMessage);
+          }
+        }
+
+        if (usedPlaceholder && sentPlaceholders.length > 0) {
+          scheduleKickPreviewRefresh(channel_id, channel_name, sentPlaceholders, kickPreviewRefreshDeps);
         }
       })(),
     ]);
@@ -452,6 +496,7 @@ export async function sendKickStreamOnlineNotificationToUsers(
 }
 
 export async function sendKickStreamfflineNotificationToUsers(channel_id: number, channel_name: string, durationMs?: number) {
+    cancelKickPreviewRefresh(channel_id);
     const followers = await getChannelFollowersByChannelIdAndPlatform(channel_id, "kick");
     log.info("sending stream offline notifications", {
       platform: "kick",
