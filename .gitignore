@@ -39,3 +39,4 @@ docs
 
 # ansible
 */ansible/inventory.ini
+.vault_pass
