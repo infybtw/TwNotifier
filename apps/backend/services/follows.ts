@@ -4,6 +4,7 @@ import {
   getChannelByChannelIdAndPlatform,
   getFollowByUserIdChannelIdAndPlatform,
   removeFollowByUserIdChannelIdAndPlatfrom,
+  type UserIdentity,
 } from "../database/db";
 import type { Channel, Platform, UserFollow } from "../database/schema";
 import { subscribeToChannelOffline, subscribeToChannelOnline, subscribeToChannelUpdate } from "../provider_subscriptions";
@@ -71,7 +72,11 @@ async function ensureSubscriptions(channel: ResolvedChannel): Promise<void> {
  * saved only after the subscriptions are ready. Repeated additions return the
  * existing follow without duplicate rows or external calls.
  */
-export async function addFollowForUser(userId: number, channel: ResolvedChannel): Promise<AddFollowResult> {
+export async function addFollowForUser(
+  userId: number,
+  channel: ResolvedChannel,
+  userIdentity?: UserIdentity,
+): Promise<AddFollowResult> {
   assertChannelId(channel.channelId);
 
   await checkOrCreateChannel(channel.channelId, channel.displayName, channel.login, channel.platform);
@@ -83,7 +88,7 @@ export async function addFollowForUser(userId: number, channel: ResolvedChannel)
 
   await ensureSubscriptions(channel);
 
-  const { follow, isNew } = await checkOrCreateFollow(userId, channel.channelId, channel.platform);
+  const { follow, isNew } = await checkOrCreateFollow(userId, channel.channelId, channel.platform, userIdentity);
   return { follow, channel, isNew };
 }
 

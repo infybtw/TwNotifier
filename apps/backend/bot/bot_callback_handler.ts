@@ -452,7 +452,10 @@ router.callbackQuery("confirm_add", async (ctx) => {
   ctx.session.pendingAdd = undefined;
 
   try {
-    const { isNew } = await addFollowForUser(ctx.from.id, pending);
+    const { isNew } = await addFollowForUser(ctx.from.id, pending, {
+      username: ctx.from.username ?? null,
+      firstName: ctx.from.first_name ?? null,
+    });
     if (!isNew) {
       return await ctx.editMessageText(t("add.already_exists", locale).replace("{name}", pending.displayName), { parse_mode: "HTML" });
     }
