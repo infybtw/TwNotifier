@@ -6,7 +6,7 @@ import Pagination from "../../components/Pagination.astro";
 <AppLayout>
   <section id="page-admin-infra" data-page="admin-infra" class="flex flex-col gap-4">
     <BackLink href="/admin" labelKey="admin.title" />
-    <h1 class="text-lg font-semibold tracking-tight tg-text" data-i18n="admin.infra.title"></h1>
+    <h1 class="px-1 text-2xl font-bold tracking-tight tg-text" data-i18n="admin.infra.title"></h1>
 
     <nav class="section-switcher" data-infra-sections data-i18n-aria-label="admin.infra.title">
       <button type="button" data-infra-tab="services" aria-pressed="true" data-i18n="admin.infra.services"></button>
@@ -18,16 +18,20 @@ import Pagination from "../../components/Pagination.astro";
     </div>
 
     <section data-infra-pane="history" class="flex flex-col gap-4" data-paginated hidden>
-      <div class="rounded-2xl p-4 tg-card">
-        <header class="flex items-baseline justify-between gap-2">
+      <div class="rounded-[26px] p-4 tg-card">
+        <header class="flex items-center justify-between gap-2">
           <h2 class="text-sm font-semibold tg-text" data-i18n="admin.infra.reconnects.title"></h2>
-          <button type="button" data-history-refresh class="text-xs font-medium tg-link" data-i18n="common.refresh"></button>
+          <button
+            type="button"
+            data-history-refresh
+            class="inline-flex h-8 items-center rounded-xl px-3 text-xs font-semibold tg-secondary tg-text"
+            data-i18n="common.refresh"
+          ></button>
         </header>
-        <p class="mt-2 text-xs tg-hint" data-i18n="admin.infra.reconnects.hint"></p>
+        <p class="mt-2 text-xs leading-relaxed tg-hint" data-i18n="admin.infra.reconnects.hint"></p>
         <div data-history-list></div>
         <Pagination labelKey="admin.infra.reconnects.title" />
       </div>
     </section>
   </section>
 </AppLayout>
-

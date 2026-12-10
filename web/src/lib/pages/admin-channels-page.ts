@@ -11,7 +11,7 @@ let platform: Platform | "" = "";
 
 function channelRow(channel: AdminChannel): HTMLElement {
   return h("div", {
-    class: "flex items-center justify-between gap-3 rounded-2xl px-4 py-3 tg-card",
+    class: "pebble-row-link",
     children: [
       h("span", {
         class: "flex min-w-0 flex-col gap-1",
@@ -21,7 +21,7 @@ function channelRow(channel: AdminChannel): HTMLElement {
         ],
       }),
       h("span", {
-        class: "shrink-0 text-xs tg-hint",
+        class: "shrink-0 text-xs font-medium tg-hint tabular-nums",
         text: t("admin.channels.followers", { count: channel.followers }),
       }),
     ],
@@ -48,9 +48,6 @@ onPage(() => {
   function renderFilters(): void {
     filterButtons.forEach((button) => {
       const active = button.dataset.platform === platform;
-      button.classList.toggle("tg-button", active);
-      button.classList.toggle("tg-secondary", !active);
-      button.classList.toggle("tg-text", !active);
       button.setAttribute("aria-pressed", String(active));
     });
   }
@@ -65,6 +62,7 @@ onPage(() => {
       emptyMessage: t("admin.empty"),
       retry: () => void pager.reload(),
       renderItem: channelRow,
+      listClass: "pebble-group",
     });
     setHidden(pagerRoot, !(pager.items.length || pager.page > 1 || pager.state.loading));
     view.update({ page: pager.page, hasNext: pager.hasNext, loading: pager.state.loading });

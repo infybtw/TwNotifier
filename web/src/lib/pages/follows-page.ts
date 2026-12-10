@@ -1,7 +1,8 @@
 import { ensureSession } from "../auth";
-import { h, platformBadge, q, qs, setHidden, statusBadge } from "../dom";
+import { avatar, h, platformBadge, q, qs, setHidden, statusBadge } from "../dom";
 import { getFollowPage, type Follow } from "../follows";
 import { LOCALE_EVENT, t } from "../i18n";
+import { icon } from "../icons";
 import { onPage, pageSignal } from "../page";
 import { CursorPager } from "../pagination";
 import { Pager } from "../pager";
@@ -13,20 +14,26 @@ let search = "";
 
 function followCard(follow: Follow): HTMLElement {
   return h("a", {
-    class: "flex items-center justify-between gap-3 rounded-2xl px-4 py-3 tg-card",
+    class: "pebble-row-link",
     attrs: { href: `/follow/${follow.platform}/${encodeURIComponent(follow.channelId)}` },
     children: [
       h("span", {
-        class: "flex min-w-0 flex-col gap-1",
+        class: "flex min-w-0 items-center gap-3",
         children: [
-          h("span", { class: "truncate text-sm font-semibold tg-text", text: follow.displayName }),
+          avatar(null, follow.displayName, 42),
           h("span", {
-            class: "flex flex-wrap items-center gap-1.5",
-            children: [platformBadge(follow.platform), statusBadge(follow.online)],
+            class: "flex min-w-0 flex-col gap-1",
+            children: [
+              h("span", { class: "truncate text-[14.5px] font-semibold tracking-tight tg-text", text: follow.displayName }),
+              h("span", {
+                class: "flex flex-wrap items-center gap-1.5",
+                children: [platformBadge(follow.platform), statusBadge(follow.online)],
+              }),
+            ],
           }),
         ],
       }),
-      h("span", { class: "text-lg tg-hint", text: "›", attrs: { "aria-hidden": "true" } }),
+      icon("chevronRight", "h-4 w-4 shrink-0 tg-hint opacity-70"),
     ],
   });
 }
@@ -61,9 +68,6 @@ onPage(() => {
   function renderFilters(): void {
     filterButtons.forEach((button) => {
       const active = button.dataset.platform === platform;
-      button.classList.toggle("tg-button", active);
-      button.classList.toggle("tg-secondary", !active);
-      button.classList.toggle("tg-text", !active);
       button.setAttribute("aria-pressed", String(active));
     });
   }
@@ -82,6 +86,7 @@ onPage(() => {
       emptyAction: { label: t("follows.empty_action"), href: "/add" },
       retry: () => void pager.reload(),
       renderItem: followCard,
+      listClass: "pebble-group",
     });
 
     setHidden(pagerRoot, !(pager.items.length || pager.page > 1 || loading));

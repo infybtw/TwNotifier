@@ -2,8 +2,10 @@ import { botUrl } from "./api";
 import { refreshProfile, retrySignIn, saveSettings } from "./auth";
 import { clear, h, q, setHidden } from "./dom";
 import { applyTranslations, LOCALE_EVENT, t } from "./i18n";
+import { icon } from "./icons";
 import { session } from "./session";
 import { telegramState, requestWriteAccess } from "./telegram";
+import { initTheme, toggleTheme } from "./theme";
 import { loadingState } from "./ui";
 
 let switchingLanguage = false;
@@ -24,8 +26,6 @@ function renderNav(): void {
   const active = navKeyForPath(window.location.pathname);
   document.querySelectorAll<HTMLElement>("[data-nav]").forEach((link) => {
     const isActive = link.dataset.nav === active;
-    link.classList.toggle("tg-link", isActive);
-    link.classList.toggle("tg-hint", !isActive);
     if (isActive) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   });
@@ -64,7 +64,7 @@ function renderDeliveryBanner(): void {
 
   if (!blocked && telegramState().available) {
     const enable = h("button", {
-      class: "rounded-lg px-3 py-2 text-xs font-semibold tg-button",
+      class: "rounded-xl px-3.5 py-2 text-xs font-semibold tg-button",
       text: t("onboarding.enable_notifications"),
       attrs: { type: "button", disabled: enablingDelivery },
     });
@@ -76,14 +76,14 @@ function renderDeliveryBanner(): void {
 
   if (botUrl) {
     actions.append(h("a", {
-      class: "rounded-lg px-3 py-2 text-xs font-semibold tg-secondary tg-text",
+      class: "rounded-xl px-3.5 py-2 text-xs font-semibold tg-secondary tg-text",
       text: t("onboarding.open_chat"),
       attrs: { href: botUrl, target: "_blank", rel: "noopener" },
     }));
   }
 
   container.append(h("div", {
-    class: "mb-4 rounded-2xl p-4 tg-card",
+    class: "mb-4 rounded-[26px] p-4 tg-card",
     children: [
       h("p", {
         class: "text-sm font-medium tg-text",
@@ -116,7 +116,7 @@ async function enableDelivery(): Promise<void> {
 
 function retryButton(): HTMLElement {
   const button = h("button", {
-    class: "rounded-xl px-5 py-3 text-sm font-semibold tg-button",
+    class: "rounded-2xl px-5 py-3 text-sm font-semibold tg-button",
     text: t("onboarding.retry"),
     attrs: { type: "button" },
   });
@@ -124,6 +124,13 @@ function retryButton(): HTMLElement {
     void retrySignIn();
   });
   return button;
+}
+
+function onboardingIcon(name: "send" | "refresh" | "alert"): HTMLElement {
+  return h("span", {
+    class: "grid h-14 w-14 place-items-center rounded-[18px] tg-card tg-text",
+    children: [icon(name, "h-6 w-6")],
+  });
 }
 
 function renderOnboarding(): void {
@@ -143,28 +150,28 @@ function renderOnboarding(): void {
     wrapper.append(loadingState(t("onboarding.signing_in")));
   } else if (!tg.available) {
     wrapper.append(
-      h("span", { class: "text-4xl", text: "✈️", attrs: { "aria-hidden": "true" } }),
-      h("h1", { class: "text-xl font-semibold tg-text", text: t("onboarding.open_title") }),
-      h("p", { class: "tg-hint", text: t("onboarding.open_body") }),
+      onboardingIcon("send"),
+      h("h1", { class: "text-xl font-bold tracking-tight tg-text", text: t("onboarding.open_title") }),
+      h("p", { class: "text-sm tg-subtitle", text: t("onboarding.open_body") }),
     );
     if (botUrl) {
       wrapper.append(h("a", {
-        class: "rounded-xl px-5 py-3 text-sm font-semibold tg-button",
+        class: "rounded-2xl px-5 py-3 text-sm font-semibold tg-button",
         text: t("onboarding.open_button"),
         attrs: { href: botUrl, target: "_blank", rel: "noopener" },
       }));
     }
   } else if (authError === "no_init_data" || authError === "expired") {
     wrapper.append(
-      h("span", { class: "text-4xl", text: "🔄", attrs: { "aria-hidden": "true" } }),
-      h("p", { class: "tg-hint", text: t("onboarding.expired") }),
+      onboardingIcon("refresh"),
+      h("p", { class: "text-sm tg-subtitle", text: t("onboarding.expired") }),
       retryButton(),
     );
   } else if (authError === "failed" || authError === "network") {
     wrapper.append(
-      h("span", { class: "text-4xl", text: "⚠️", attrs: { "aria-hidden": "true" } }),
+      onboardingIcon("alert"),
       h("p", {
-        class: "tg-hint",
+        class: "text-sm tg-subtitle",
         text: authError === "network" ? t("onboarding.network") : t("onboarding.failed"),
       }),
       retryButton(),
@@ -213,9 +220,16 @@ export function initShell(): void {
   if (shellInitialized) return;
   shellInitialized = true;
 
+  initTheme();
+
   document.addEventListener("click", (event) => {
     const target = event.target;
     if (!(target instanceof Element)) return;
+    if (target.closest("[data-theme-toggle]")) {
+      event.preventDefault();
+      toggleTheme();
+      return;
+    }
     if (target.closest("[data-language-toggle]")) {
       event.preventDefault();
       void toggleLanguage();

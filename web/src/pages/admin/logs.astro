@@ -6,13 +6,17 @@ import Pagination from "../../components/Pagination.astro";
 <AppLayout>
   <section id="page-admin-logs" data-page="admin-logs" class="flex flex-col gap-4" data-paginated>
     <BackLink href="/admin" labelKey="admin.title" />
-    <header class="flex items-baseline justify-between gap-2">
-      <h1 class="text-lg font-semibold tracking-tight tg-text" data-i18n="admin.logs.title"></h1>
-      <button type="button" data-logs-refresh class="text-xs font-medium tg-link" data-i18n="common.refresh"></button>
+    <header class="flex items-center justify-between gap-2 px-1">
+      <h1 class="text-2xl font-bold tracking-tight tg-text" data-i18n="admin.logs.title"></h1>
+      <button
+        type="button"
+        data-logs-refresh
+        class="inline-flex h-9 items-center rounded-2xl px-3.5 text-xs font-semibold tg-card tg-text transition-transform active:scale-95"
+        data-i18n="common.refresh"
+      ></button>
     </header>
 
     <div data-logs-list></div>
     <Pagination />
   </section>
 </AppLayout>
-

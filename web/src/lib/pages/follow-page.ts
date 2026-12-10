@@ -14,6 +14,7 @@ import {
 } from "../dom";
 import { getFollowDetails, removeFollow, type FollowDetails } from "../follows";
 import { getLocale, LOCALE_EVENT, t } from "../i18n";
+import { icon, type IconName } from "../icons";
 import { openExternal, openTelegramLink } from "../telegram";
 import { onPage, pageSignal } from "../page";
 import { errorState, loadingState } from "../ui";
@@ -47,11 +48,12 @@ onPage(() => {
     label: string,
     className: string,
     handler: () => void,
+    iconName?: IconName,
   ): HTMLButtonElement {
     const button = h("button", {
-      class: `rounded-xl px-4 py-3 text-sm ${className}`,
-      text: label,
+      class: `inline-flex items-center justify-center gap-2 rounded-2xl px-4 py-3 text-sm ${className}`,
       attrs: { type: "button" },
+      children: [iconName ? icon(iconName, "h-4 w-4") : null, label],
     });
     button.addEventListener("click", handler);
     return button;
@@ -64,29 +66,34 @@ onPage(() => {
     const live = detail.live;
 
     const header = h("header", {
-      class: "rounded-2xl p-4 tg-card",
+      class: "rounded-[26px] p-5 tg-card",
       children: [
         h("div", {
-          class: "flex items-center gap-3",
+          class: "flex items-center gap-3.5",
           children: [
-            avatar(detail.avatarUrl, detail.displayName, 48),
-            h("h1", {
-              class: "min-w-0 truncate text-lg font-semibold tracking-tight tg-text",
-              text: detail.displayName,
+            avatar(detail.avatarUrl, detail.displayName, 56),
+            h("div", {
+              class: "flex min-w-0 flex-col gap-1.5",
+              children: [
+                h("h1", {
+                  class: "truncate text-xl font-bold tracking-tight tg-text",
+                  text: detail.displayName,
+                }),
+                h("div", {
+                  class: "flex flex-wrap items-center gap-1.5",
+                  children: [platformBadge(detail.platform), statusBadge(detail.online)],
+                }),
+              ],
             }),
           ],
         }),
         h("div", {
-          class: "mt-3 flex flex-wrap items-center gap-2",
-          children: [platformBadge(detail.platform), statusBadge(detail.online)],
-        }),
-        h("p", {
-          class: "mt-3 text-xs tg-hint",
-          text: t("details.follow_date", { date: formatDate(detail.followDate) }),
-        }),
-        h("p", {
-          class: "mt-1.5 text-xs tg-hint",
-          text: detail.platform === "twitch" ? t("details.twitch_full") : t("details.kick_limited"),
+          class: "mt-4 flex flex-col gap-1 border-t pt-3 text-xs leading-relaxed tg-hint",
+          attrs: { style: "border-color: var(--tg-divider)" },
+          children: [
+            h("p", { text: t("details.follow_date", { date: formatDate(detail.followDate) }) }),
+            h("p", { text: detail.platform === "twitch" ? t("details.twitch_full") : t("details.kick_limited") }),
+          ],
         }),
       ],
     });
@@ -95,9 +102,9 @@ onPage(() => {
 
     if (live && live.status === "online") {
       const liveCard = h("section", {
-        class: "rounded-2xl p-4 tg-card",
+        class: "rounded-[26px] p-4 tg-card",
         children: [
-          h("h2", { class: "text-sm font-semibold tg-text", text: t("details.status") }),
+          h("h2", { class: "pebble-section-label", text: t("details.status") }),
         ],
       });
       const preview = streamPreview(live.previewUrl, detail.displayName);
@@ -106,12 +113,12 @@ onPage(() => {
         liveCard.append(preview);
       }
 
-      const list = h("dl", { class: "mt-2 space-y-1.5 text-sm tg-text" });
+      const list = h("dl", { class: "mt-3 space-y-1.5 text-sm tg-text" });
       if (live.title) {
         list.append(h("div", {
           children: [
             h("dt", { class: "sr-only", text: t("details.stream_title") }),
-            h("dd", { text: t("details.stream_title", { title: live.title }) }),
+            h("dd", { class: "leading-relaxed tg-subtitle", text: live.title }),
           ],
         }));
       }
@@ -119,7 +126,7 @@ onPage(() => {
         list.append(h("div", {
           children: [
             h("dt", { class: "sr-only", text: t("details.viewers") }),
-            h("dd", { text: t("details.viewers", { count: live.viewers }) }),
+            h("dd", { class: "text-xs font-medium tg-hint tabular-nums", text: t("details.viewers", { count: live.viewers }) }),
           ],
         }));
       }
@@ -127,7 +134,7 @@ onPage(() => {
         list.append(h("div", {
           children: [
             h("dt", { class: "sr-only", text: t("details.category") }),
-            h("dd", { text: t("details.category", { name: live.category }) }),
+            h("dd", { class: "text-xs font-medium tg-hint", text: t("details.category", { name: live.category }) }),
           ],
         }));
       }
@@ -135,11 +142,16 @@ onPage(() => {
       nodes.push(liveCard);
     }
 
-    const actions = h("div", { class: "flex flex-col gap-2" });
+    const actions = h("div", { class: "flex flex-col gap-2.5" });
     actions.append(
-      actionButton(t("details.open_channel"), "font-semibold tg-button", () => openExternal(detail.url)),
-      actionButton(t("details.share"), "font-medium tg-secondary tg-text", () => share(detail)),
-      actionButton(t("details.remove"), "font-semibold tg-secondary tg-destructive", () => void confirmRemove(detail)),
+      actionButton(t("details.open_channel"), "w-full font-semibold tg-button", () => openExternal(detail.url), "external"),
+      h("div", {
+        class: "grid grid-cols-2 gap-2.5",
+        children: [
+          actionButton(t("details.share"), "w-full font-semibold tg-card tg-text", () => share(detail), "share"),
+          actionButton(t("details.remove"), "w-full font-semibold pebble-danger-btn", () => void confirmRemove(detail), "trash"),
+        ],
+      }),
     );
     if (busy) {
       actions.querySelectorAll<HTMLButtonElement>("button").forEach((button) => {
@@ -149,7 +161,8 @@ onPage(() => {
     nodes.push(actions);
 
     if (error) nodes.push(h("p", { class: "text-sm tg-destructive", text: error }));
-    content.replaceChildren(...nodes);
+    const stack = h("div", { class: "flex flex-col gap-4", children: nodes });
+    content.replaceChildren(stack);
   }
 
   function share(detail: FollowDetails): void {

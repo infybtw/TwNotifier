@@ -6,31 +6,36 @@ const botUrl = username ? `https://t.me/${username}` : "";
 ---
 <AppLayout>
   <section class="flex flex-col gap-4">
-    <h1 class="text-lg font-semibold tracking-tight tg-text" data-i18n="about.title"></h1>
+    <header class="px-1">
+      <h1 class="text-2xl font-bold tracking-tight tg-text" data-i18n="about.title"></h1>
+    </header>
 
-    <div class="flex flex-col gap-2.5 rounded-2xl p-4 tg-card">
-      <p class="text-sm tg-text" data-i18n="about.description"></p>
-      <p class="text-sm tg-hint" data-i18n="about.platforms"></p>
-      <p class="text-sm tg-hint" data-i18n="about.notifications"></p>
-      <p class="text-sm tg-hint" data-i18n="about.commands"></p>
+    <div class="flex flex-col gap-3 rounded-[26px] p-5 tg-card">
+      <p class="text-sm font-medium leading-relaxed tg-text" data-i18n="about.description"></p>
+      <div class="h-px w-full" style="background-color: var(--tg-divider)"></div>
+      <p class="text-sm leading-relaxed tg-subtitle" data-i18n="about.platforms"></p>
+      <p class="text-sm leading-relaxed tg-subtitle" data-i18n="about.notifications"></p>
+      <p class="text-sm leading-relaxed tg-subtitle" data-i18n="about.commands"></p>
     </div>
 
-    <a
-      href="https://github.com/infybtw/twnotifier"
-      target="_blank"
-      rel="noopener"
-      class="rounded-xl px-4 py-3 text-center text-sm font-semibold tg-secondary tg-text"
-      data-i18n="about.github"
-    ></a>
+    <div class="flex flex-col gap-2.5">
+      {botUrl && (
+        <a
+          href={botUrl}
+          target="_blank"
+          rel="noopener"
+          class="rounded-2xl px-4 py-3.5 text-center text-sm font-semibold tg-button"
+          data-i18n="about.open_chat"
+        ></a>
+      )}
 
-    {botUrl && (
       <a
-        href={botUrl}
+        href="https://github.com/infybtw/twnotifier"
         target="_blank"
         rel="noopener"
-        class="rounded-xl px-4 py-3 text-center text-sm font-semibold tg-button"
-        data-i18n="about.open_chat"
+        class="rounded-2xl px-4 py-3.5 text-center text-sm font-semibold tg-card tg-text transition-colors hover:bg-[var(--tg-hover-bg)]"
+        data-i18n="about.github"
       ></a>
-    )}
+    </div>
   </section>
 </AppLayout>

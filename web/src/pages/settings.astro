@@ -12,61 +12,61 @@ const toggles = [
 ---
 <AppLayout>
   <section id="page-settings" data-page="settings" class="flex flex-col gap-4">
-    <h1 class="text-lg font-semibold tracking-tight tg-text" data-i18n="settings.title"></h1>
+    <header class="px-1">
+      <h1 class="text-2xl font-bold tracking-tight tg-text" data-i18n="settings.title"></h1>
+    </header>
 
-    <div class="flex flex-col gap-2" data-settings-list>
-      {toggles.map((toggle) => (
-        <label class="flex items-center justify-between gap-3 rounded-2xl px-4 py-3.5 tg-card">
-          <span class="flex flex-col">
+    <div class="flex flex-col gap-2">
+      <div class="pebble-group" data-settings-list>
+        {toggles.map((toggle) => (
+          <label class="pebble-row flex cursor-pointer items-center justify-between gap-3 px-4 py-3.5 transition-colors hover:bg-[var(--tg-hover-bg)]">
             <span class="text-sm font-medium tg-text" data-i18n={toggle.label}></span>
-          </span>
-          <input
-            type="checkbox"
-            class="h-6 w-6 shrink-0 accent-[var(--tg-button)]"
-            data-setting={toggle.key}
-          />
-        </label>
-      ))}
+            <input
+              type="checkbox"
+              class="pebble-switch"
+              data-setting={toggle.key}
+            />
+          </label>
+        ))}
+      </div>
+      <p class="px-2 text-xs leading-relaxed tg-hint" data-i18n="settings.kick_note"></p>
     </div>
 
-    <p class="text-xs tg-hint" data-i18n="settings.kick_note"></p>
-
-    <div class="rounded-2xl p-4 tg-card">
-      <p class="text-sm font-medium tg-text" data-i18n="settings.language"></p>
-      <div class="mt-3 flex gap-2">
-        <button
-          type="button"
-          data-language="ru"
-          class="rounded-xl px-4 py-2.5 text-sm font-medium transition-colors tg-secondary tg-text"
-          aria-pressed="false"
-        >🇷🇺 Русский</button>
-        <button
-          type="button"
-          data-language="en"
-          class="rounded-xl px-4 py-2.5 text-sm font-medium transition-colors tg-secondary tg-text"
-          aria-pressed="false"
-        >🇬🇧 English</button>
+    <div class="rounded-[26px] p-4 tg-card">
+      <p class="pebble-section-label mb-3" data-i18n="settings.language"></p>
+      <div class="pebble-segmented">
+        <button type="button" data-language="ru" aria-pressed="false">Русский</button>
+        <button type="button" data-language="en" aria-pressed="false">English</button>
       </div>
     </div>
 
-    <div class="rounded-2xl p-4 tg-card">
-      <p class="text-sm font-medium tg-text">
-        <span data-i18n="settings.chat_delivery"></span>: <span data-delivery-label></span>
-      </p>
-      <p class="mt-2 text-xs tg-hint" data-delivery-hint hidden data-i18n="settings.delivery_blocked_hint"></p>
-      <a
-        href={import.meta.env.PUBLIC_BOT_USERNAME ? `https://t.me/${import.meta.env.PUBLIC_BOT_USERNAME.trim()}` : undefined}
-        target="_blank"
-        rel="noopener"
-        data-bot-link
-        class="mt-3 inline-block rounded-xl px-4 py-2.5 text-xs font-semibold tg-secondary tg-text"
-        hidden
-        data-i18n="onboarding.open_chat"
-      ></a>
+    <div class="rounded-[26px] p-4 tg-card">
+      <div class="flex items-start gap-3">
+        <span class="grid h-10 w-10 shrink-0 place-items-center rounded-[14px] tg-secondary tg-text" aria-hidden="true">
+          <svg class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+            <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+          </svg>
+        </span>
+        <div class="min-w-0 flex-1">
+          <p class="text-sm font-semibold tg-text">
+            <span data-i18n="settings.chat_delivery"></span>: <span class="font-medium tg-subtitle" data-delivery-label></span>
+          </p>
+          <p class="mt-1 text-xs leading-relaxed tg-hint" data-delivery-hint hidden data-i18n="settings.delivery_blocked_hint"></p>
+          <a
+            href={import.meta.env.PUBLIC_BOT_USERNAME ? `https://t.me/${import.meta.env.PUBLIC_BOT_USERNAME.trim()}` : undefined}
+            target="_blank"
+            rel="noopener"
+            data-bot-link
+            class="mt-3 inline-block rounded-xl px-4 py-2 text-xs font-semibold tg-secondary tg-text"
+            hidden
+            data-i18n="onboarding.open_chat"
+          ></a>
+        </div>
+      </div>
     </div>
 
-    <p class="text-sm tg-destructive" data-save-error hidden></p>
-    <p class="text-xs tg-hint" data-saved hidden data-i18n="common.saved"></p>
+    <p class="px-1 text-sm tg-destructive" data-save-error hidden></p>
+    <p class="px-1 text-xs font-medium tg-hint" data-saved hidden data-i18n="common.saved"></p>
   </section>
 </AppLayout>
-

@@ -1,11 +1,12 @@
 ---
 import AppLayout from "../../../layouts/AppLayout.astro";
+import BackLink from "../../../components/BackLink.astro";
 
 const { platform, channelId } = Astro.params;
 ---
 <AppLayout>
   <section id="page-follow" data-page="follow" class="flex flex-col gap-4" data-platform={platform} data-channel-id={channelId}>
+    <BackLink href="/" />
     <div data-follow-content></div>
   </section>
 </AppLayout>
-

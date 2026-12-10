@@ -47,9 +47,9 @@ export function confirmAction(options: ConfirmOptions): Promise<boolean> {
   cancel.textContent = options.cancelLabel ?? t("common.cancel");
   cancel.hidden = Boolean(options.hideCancel);
   confirm.className = options.destructive
-    ? "flex-1 rounded-xl px-3 py-2.5 text-sm font-semibold tg-secondary tg-destructive"
-    : "flex-1 rounded-xl px-3 py-2.5 text-sm font-semibold tg-button";
-  cancel.className = "rounded-xl px-3 py-2.5 text-sm font-medium tg-secondary tg-text";
+    ? "flex-1 rounded-2xl px-4 py-3 text-sm font-semibold pebble-danger-btn"
+    : "flex-1 rounded-2xl px-4 py-3 text-sm font-semibold tg-button";
+  cancel.className = "flex-1 rounded-2xl px-4 py-3 text-sm font-semibold tg-secondary tg-text";
 
   // Very old WebViews can lack <dialog>; keep a blocking native fallback.
   if (typeof dialog.showModal !== "function") {

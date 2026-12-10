@@ -2,45 +2,74 @@
 // Persistent shell navigation; the admin destination appears for admins only.
 ---
 <nav
-  class="shrink-0 border-t tg-bar safe-bottom"
-  style="border-color: var(--tg-border)"
+  class="shrink-0 border-t tg-nav-bar safe-bottom"
+  style="border-color: var(--tg-divider)"
   data-i18n-aria-label="nav.follows"
   {...Astro.props}
 >
-  <ul class="mx-auto flex max-w-2xl items-stretch justify-between px-2">
+  <ul class="mx-auto flex max-w-xl items-stretch justify-between gap-1 px-3 pt-2">
     <li class="flex-1">
-      <a href="/" data-nav="follows" class="flex flex-col items-center gap-1 rounded-lg px-1 pt-2 text-[11px] font-medium transition-colors tg-hint">
-        <span class="text-lg leading-none" aria-hidden="true">📋</span>
+      <a href="/" data-nav="follows" class="pebble-nav-link">
+        <svg class="h-[19px] w-[19px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="4" width="18" height="16" rx="4" />
+          <path d="M7.5 9.5h9" />
+          <path d="M7.5 14.5h6" />
+        </svg>
         <span data-i18n="nav.follows"></span>
       </a>
     </li>
     <li class="flex-1">
-      <a href="/online" data-nav="online" class="flex flex-col items-center gap-1 rounded-lg px-1 pt-2 text-[11px] font-medium transition-colors tg-hint">
-        <span class="text-lg leading-none" aria-hidden="true">🟢</span>
+      <a href="/online" data-nav="online" class="pebble-nav-link">
+        <svg class="h-[19px] w-[19px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9" />
+          <path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5" />
+          <circle cx="12" cy="12" r="2" />
+          <path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5" />
+          <path d="M19.1 4.9C23 8.8 23 15.1 19.1 19" />
+        </svg>
         <span data-i18n="nav.online"></span>
       </a>
     </li>
     <li class="flex-1">
-      <a href="/add" data-nav="add" class="flex flex-col items-center gap-1 rounded-lg px-1 pt-2 text-[11px] font-medium transition-colors tg-hint">
-        <span class="text-lg leading-none" aria-hidden="true">➕</span>
+      <a href="/add" data-nav="add" class="pebble-nav-link">
+        <svg class="h-[19px] w-[19px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 5v14" />
+          <path d="M5 12h14" />
+        </svg>
         <span data-i18n="nav.add"></span>
       </a>
     </li>
     <li class="flex-1">
-      <a href="/settings" data-nav="settings" class="flex flex-col items-center gap-1 rounded-lg px-1 pt-2 text-[11px] font-medium transition-colors tg-hint">
-        <span class="text-lg leading-none" aria-hidden="true">⚙️</span>
+      <a href="/settings" data-nav="settings" class="pebble-nav-link">
+        <svg class="h-[19px] w-[19px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="4" x2="4" y1="21" y2="14" /><line x1="4" x2="4" y1="10" y2="3" />
+          <line x1="12" x2="12" y1="21" y2="12" /><line x1="12" x2="12" y1="8" y2="3" />
+          <line x1="20" x2="20" y1="21" y2="16" /><line x1="20" x2="20" y1="12" y2="3" />
+          <line x1="2" x2="6" y1="14" y2="14" />
+          <line x1="10" x2="14" y1="8" y2="8" />
+          <line x1="18" x2="22" y1="16" y2="16" />
+        </svg>
         <span data-i18n="nav.settings"></span>
       </a>
     </li>
     <li class="flex-1">
-      <a href="/about" data-nav="about" class="flex flex-col items-center gap-1 rounded-lg px-1 pt-2 text-[11px] font-medium transition-colors tg-hint">
-        <span class="text-lg leading-none" aria-hidden="true">ℹ️</span>
+      <a href="/about" data-nav="about" class="pebble-nav-link">
+        <svg class="h-[19px] w-[19px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 16v-4" />
+          <path d="M12 8h.01" />
+        </svg>
         <span data-i18n="nav.about"></span>
       </a>
     </li>
     <li class="flex-1" data-admin-nav hidden>
-      <a href="/admin" data-nav="admin" class="flex flex-col items-center gap-1 rounded-lg px-1 pt-2 text-[11px] font-medium transition-colors tg-hint">
-        <span class="text-lg leading-none" aria-hidden="true">🎛️</span>
+      <a href="/admin" data-nav="admin" class="pebble-nav-link">
+        <svg class="h-[19px] w-[19px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="3" width="7" height="7" rx="2" />
+          <rect x="14" y="3" width="7" height="7" rx="2" />
+          <rect x="14" y="14" width="7" height="7" rx="2" />
+          <rect x="3" y="14" width="7" height="7" rx="2" />
+        </svg>
         <span data-i18n="nav.control"></span>
       </a>
     </li>

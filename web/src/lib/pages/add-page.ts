@@ -40,18 +40,19 @@ onPage(() => {
   }
 
   function choices(): HTMLElement {
-    const wrapper = h("div", { class: "flex flex-col gap-2" });
-    wrapper.append(h("p", { class: "text-sm tg-hint", text: t("add.choose_platform") }));
+    const wrapper = h("div", { class: "flex flex-col gap-2.5" });
+    wrapper.append(h("p", { class: "px-1 text-xs font-medium tg-hint", text: t("add.choose_platform") }));
+    const group = h("div", { class: "pebble-group" });
 
     for (const match of matches) {
       const button = h("button", {
-        class: "flex items-center justify-between gap-3 rounded-2xl px-4 py-3 tg-card text-left",
+        class: "pebble-row pebble-row-link disabled:opacity-60",
         attrs: { type: "button", disabled: match.alreadyFollowing },
         children: [
           h("span", {
             class: "flex min-w-0 items-center gap-3",
             children: [
-              avatar(match.avatarUrl, match.displayName),
+              avatar(match.avatarUrl, match.displayName, 42),
               h("span", {
                 class: "flex min-w-0 flex-col gap-1",
                 children: [
@@ -62,17 +63,18 @@ onPage(() => {
             ],
           }),
           match.alreadyFollowing
-            ? h("span", { class: "shrink-0 text-xs tg-hint", text: t("add.already_short") })
-            : h("span", { class: "shrink-0 text-xs font-medium tg-link", text: t("add.confirm") }),
+            ? h("span", { class: "shrink-0 rounded-xl px-3 py-1.5 text-xs font-semibold tg-secondary tg-hint", text: t("add.already_short") })
+            : h("span", { class: "shrink-0 rounded-xl px-3.5 py-1.5 text-xs font-semibold tg-button", text: t("add.confirm") }),
         ],
       });
       button.addEventListener("click", () => {
         selected = match;
         render();
       });
-      wrapper.append(button);
+      group.append(button);
     }
 
+    wrapper.append(group);
     return wrapper;
   }
 
@@ -81,38 +83,38 @@ onPage(() => {
     const match = selected;
 
     const confirm = h("button", {
-      class: "flex-1 rounded-xl px-3 py-2.5 text-sm font-semibold tg-button",
+      class: "flex-1 rounded-2xl px-4 py-3 text-sm font-semibold tg-button",
       text: t("add.confirm"),
       attrs: { type: "button", disabled: adding },
     });
     confirm.addEventListener("click", () => void confirmAdd());
 
     const cancel = h("button", {
-      class: "rounded-xl px-3 py-2.5 text-sm font-medium tg-secondary tg-text",
+      class: "rounded-2xl px-4 py-3 text-sm font-semibold tg-secondary tg-text",
       text: t("common.cancel"),
       attrs: { type: "button" },
     });
     cancel.addEventListener("click", () => reset());
 
     const open = h("button", {
-      class: "rounded-xl px-3 py-2.5 text-sm font-medium tg-secondary tg-text",
+      class: "rounded-2xl px-4 py-3 text-sm font-semibold tg-secondary tg-text",
       text: t("common.open"),
       attrs: { type: "button", "aria-label": t("common.open") },
     });
     open.addEventListener("click", () => openExternal(match.url));
 
     return h("div", {
-      class: "rounded-2xl p-4 tg-card",
+      class: "rounded-[26px] p-4 tg-card",
       children: [
         h("div", {
-          class: "flex items-center gap-3",
+          class: "flex items-center gap-3.5",
           children: [
             avatar(match.avatarUrl, match.displayName, 48),
             h("div", {
               class: "flex min-w-0 flex-col gap-1.5",
               children: [
                 h("p", {
-                  class: "truncate text-sm font-medium tg-text",
+                  class: "truncate text-sm font-semibold tg-text",
                   text: t("add.preview", { name: match.displayName }),
                 }),
                 platformBadge(match.platform),
@@ -131,10 +133,10 @@ onPage(() => {
 
     if (notice) {
       result.append(h("div", {
-        class: "flex items-center gap-3 rounded-2xl p-4 tg-card",
+        class: "flex items-center gap-3 rounded-[26px] p-4 tg-card",
         children: [
-          added ? avatar(added.avatarUrl, added.displayName, 36) : null,
-          h("p", { class: "min-w-0 text-sm tg-text", text: notice }),
+          added ? avatar(added.avatarUrl, added.displayName, 38) : null,
+          h("p", { class: "min-w-0 text-sm font-medium tg-text", text: notice }),
         ],
       }));
     }

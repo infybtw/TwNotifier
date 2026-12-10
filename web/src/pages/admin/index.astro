@@ -3,78 +3,93 @@ import AppLayout from "../../layouts/AppLayout.astro";
 
 const tzOptions = Array.from({ length: 27 }, (_, index) => index - 12);
 const sections = [
-  { to: "/admin/users", icon: "👥", label: "admin.section.users" },
-  { to: "/admin/channels", icon: "📺", label: "admin.section.channels" },
-  { to: "/admin/follows", icon: "🔗", label: "admin.section.follows" },
-  { to: "/admin/logs", icon: "📜", label: "admin.section.logs" },
-  { to: "/admin/keys", icon: "🔑", label: "admin.section.keys" },
-  { to: "/admin/broadcast", icon: "📣", label: "admin.section.broadcast" },
-  { to: "/admin/infra", icon: "🛰️", label: "admin.section.infra" },
+  { to: "/admin/users", icon: "users", label: "admin.section.users" },
+  { to: "/admin/channels", icon: "tv", label: "admin.section.channels" },
+  { to: "/admin/follows", icon: "link", label: "admin.section.follows" },
+  { to: "/admin/logs", icon: "activity", label: "admin.section.logs" },
+  { to: "/admin/keys", icon: "key", label: "admin.section.keys" },
+  { to: "/admin/broadcast", icon: "send", label: "admin.section.broadcast" },
+  { to: "/admin/infra", icon: "server", label: "admin.section.infra" },
 ] as const;
+
+const iconPaths: Record<string, string> = {
+  users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+  tv: '<rect x="2" y="7" width="20" height="15" rx="3"/><polyline points="17 2 12 7 7 2"/>',
+  link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+  activity: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+  key: '<circle cx="7.5" cy="15.5" r="4.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/>',
+  send: '<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
+  server: '<rect width="20" height="8" x="2" y="2" rx="3"/><rect width="20" height="8" x="2" y="14" rx="3"/><line x1="6" x2="6.01" y1="6" y2="6"/><line x1="6" x2="6.01" y1="18" y2="18"/>',
+};
 ---
 <AppLayout>
   <section id="page-admin" data-page="admin" class="flex flex-col gap-4">
-    <h1 class="text-lg font-semibold tracking-tight tg-text" data-i18n="admin.title"></h1>
+    <header class="px-1">
+      <h1 class="text-2xl font-bold tracking-tight tg-text" data-i18n="admin.title"></h1>
+    </header>
 
     <div data-admin-state></div>
 
     <div class="flex flex-col gap-4" data-admin-content hidden>
-      <div class="grid grid-cols-2 gap-2">
-        <div class="rounded-2xl p-4 tg-card">
-          <p class="text-2xl font-semibold tg-text" data-stat="users">—</p>
-          <p class="mt-1 text-xs tg-hint" data-i18n="admin.stats.users"></p>
+      <div class="grid grid-cols-2 gap-2.5">
+        <div class="rounded-[24px] p-4 tg-card">
+          <p class="text-2xl font-bold tracking-tight tabular-nums tg-text" data-stat="users">—</p>
+          <p class="mt-1 text-xs font-medium tg-hint" data-i18n="admin.stats.users"></p>
         </div>
-        <div class="rounded-2xl p-4 tg-card">
-          <p class="text-2xl font-semibold tg-text" data-stat="follows">—</p>
-          <p class="mt-1 text-xs tg-hint" data-i18n="admin.stats.follows"></p>
+        <div class="rounded-[24px] p-4 tg-card">
+          <p class="text-2xl font-bold tracking-tight tabular-nums tg-text" data-stat="follows">—</p>
+          <p class="mt-1 text-xs font-medium tg-hint" data-i18n="admin.stats.follows"></p>
         </div>
-        <div class="rounded-2xl p-4 tg-card">
-          <p class="text-2xl font-semibold tg-text" data-stat="channels">—</p>
-          <p class="mt-1 text-xs tg-hint">
+        <div class="rounded-[24px] p-4 tg-card">
+          <p class="text-2xl font-bold tracking-tight tabular-nums tg-text" data-stat="channels">—</p>
+          <p class="mt-1 text-xs font-medium tg-hint">
             <span data-i18n="admin.stats.channels"></span>
             <span data-stat-channels-meta></span>
           </p>
         </div>
-        <div class="rounded-2xl p-4 tg-card">
-          <p class="text-2xl font-semibold tg-text" data-stat="admins">—</p>
-          <p class="mt-1 text-xs tg-hint" data-i18n="admin.stats.admins"></p>
+        <div class="rounded-[24px] p-4 tg-card">
+          <p class="text-2xl font-bold tracking-tight tabular-nums tg-text" data-stat="admins">—</p>
+          <p class="mt-1 text-xs font-medium tg-hint" data-i18n="admin.stats.admins"></p>
         </div>
       </div>
-      <p class="text-xs tg-hint" data-admin-blocked hidden></p>
+      <p class="px-1 text-xs tg-hint" data-admin-blocked hidden></p>
 
-      <nav class="grid grid-cols-2 gap-2" data-i18n-aria-label="admin.title">
+      <nav class="grid grid-cols-2 gap-2.5" data-i18n-aria-label="admin.title">
         {sections.map((section) => (
-          <a href={section.to} class="flex min-w-0 items-center justify-between gap-2 rounded-2xl px-3 py-3.5 tg-card">
-            <span class="flex min-w-0 items-center gap-2">
-              <span class="text-lg" aria-hidden="true">{section.icon}</span>
-              <span class="break-words text-sm font-medium tg-text" data-i18n={section.label}></span>
+          <a href={section.to} class="flex min-w-0 items-center gap-3 rounded-[22px] p-3.5 tg-card transition-transform active:scale-[0.98]">
+            <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl tg-secondary tg-text" aria-hidden="true">
+              <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" set:html={iconPaths[section.icon]} />
             </span>
-            <span class="text-lg tg-hint" aria-hidden="true">›</span>
+            <span class="min-w-0 truncate text-[13px] font-semibold tg-text" data-i18n={section.label}></span>
           </a>
         ))}
       </nav>
 
-      <div class="rounded-2xl p-4 tg-card">
+      <div class="flex items-center justify-between gap-3 rounded-[26px] p-4 tg-card">
         <label class="text-sm font-medium tg-text" for="admin-tz" data-i18n="admin.tz"></label>
-        <div class="mt-3 flex items-center gap-2">
-          <select id="admin-tz" data-admin-tz class="flex-1 rounded-xl px-3 py-2.5 text-sm tg-secondary tg-text">
+        <div class="flex items-center gap-2">
+          <span class="text-xs font-medium tg-hint" data-tz-saved hidden data-i18n="common.saved"></span>
+          <select id="admin-tz" data-admin-tz class="h-9 rounded-xl px-3 text-sm font-semibold tg-secondary tg-text outline-none">
             {tzOptions.map((offset) => (
               <option value={offset}>UTC{offset >= 0 ? `+${offset}` : offset}</option>
             ))}
           </select>
-          <span class="text-xs tg-hint" data-tz-saved hidden data-i18n="common.saved"></span>
         </div>
       </div>
 
       <button
         type="button"
         data-admin-restart
-        class="rounded-xl px-4 py-3 text-sm font-semibold tg-secondary tg-destructive"
-        data-i18n="admin.restart"
-      ></button>
+        class="inline-flex h-12 items-center justify-center gap-2 rounded-2xl px-4 text-sm font-semibold pebble-danger-btn"
+      >
+        <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 2v10" />
+          <path d="M18.4 6.6a9 9 0 1 1-12.77.04" />
+        </svg>
+        <span data-i18n="admin.restart"></span>
+      </button>
 
-      <p class="text-sm tg-destructive" data-admin-error hidden></p>
+      <p class="px-1 text-sm tg-destructive" data-admin-error hidden></p>
     </div>
   </section>
 </AppLayout>
-

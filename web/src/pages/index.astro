@@ -4,28 +4,39 @@ import Pagination from "../components/Pagination.astro";
 ---
 <AppLayout>
   <section id="page-follows" data-page="follows" class="flex flex-col gap-4" data-paginated>
-    <header class="flex flex-wrap items-baseline justify-between gap-2">
-      <h1 class="text-lg font-semibold tracking-tight tg-text" data-i18n="follows.title"></h1>
-      <p class="text-xs tg-hint" data-follows-summary></p>
+    <header class="px-1">
+      <h1 class="text-2xl font-bold tracking-tight tg-text" data-i18n="follows.title"></h1>
+      <p class="mt-1 text-xs font-medium tg-hint" data-follows-summary></p>
     </header>
 
-    <input
-      type="search"
-      data-follows-search
-      class="w-full rounded-xl px-4 py-2.5 text-sm tg-card tg-text placeholder:text-[var(--tg-hint)]"
-      data-i18n-placeholder="follows.search"
-      data-i18n-aria-label="follows.search"
-      maxlength="64"
-    />
+    <div class="relative flex items-center">
+      <svg class="pointer-events-none absolute left-3.5 h-4 w-4 tg-hint" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="11" cy="11" r="7.5" />
+        <path d="m20 20-3.8-3.8" />
+      </svg>
+      <input
+        type="search"
+        data-follows-search
+        class="pebble-input h-11 pl-10 pr-4 text-sm"
+        data-i18n-placeholder="follows.search"
+        data-i18n-aria-label="follows.search"
+        maxlength="64"
+      />
+    </div>
 
-    <div class="flex gap-2" role="group">
-      <button type="button" data-platform="" class="rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors tg-secondary tg-text" aria-pressed="false" data-i18n="follows.filter_all"></button>
-      <button type="button" data-platform="twitch" class="rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors tg-secondary tg-text" aria-pressed="false" data-i18n="follows.filter_twitch"></button>
-      <button type="button" data-platform="kick" class="rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors tg-secondary tg-text" aria-pressed="false" data-i18n="follows.filter_kick"></button>
+    <div class="pebble-segmented" role="group">
+      <button type="button" data-platform="" aria-pressed="false" data-i18n="follows.filter_all"></button>
+      <button type="button" data-platform="twitch" aria-pressed="false">
+        <span class="plat-dot plat-dot-twitch" aria-hidden="true"></span>
+        <span data-i18n="follows.filter_twitch"></span>
+      </button>
+      <button type="button" data-platform="kick" aria-pressed="false">
+        <span class="plat-dot plat-dot-kick" aria-hidden="true"></span>
+        <span data-i18n="follows.filter_kick"></span>
+      </button>
     </div>
 
     <div data-follows-list></div>
     <Pagination />
   </section>
 </AppLayout>
-
