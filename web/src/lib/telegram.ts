@@ -1,4 +1,5 @@
 import type { TelegramWebApp } from "./telegram-types";
+import { getTheme, syncThemeChrome } from "./theme";
 
 let cachedWebApp: TelegramWebApp | null | undefined;
 
@@ -15,21 +16,18 @@ function setVar(name: string, value: string | undefined): void {
 }
 
 /**
- * The app ships its own dark violet theme, so Telegram theme params are not
- * mapped onto colors. Only safe areas are applied, and the Telegram chrome is
- * tinted to match the palette.
+ * The app ships its own Soft Pebble theme (dark by default, light optional),
+ * so Telegram theme params are not mapped onto colors. Only safe areas are
+ * applied, and the Telegram chrome is tinted to match the active theme.
  */
 export function applyTelegramTheme(wa: TelegramWebApp): void {
-  wa.setHeaderColor?.("#0c0913");
-  wa.setBackgroundColor?.("#0c0913");
-
   const inset = wa.contentSafeAreaInset ?? wa.safeAreaInset;
   if (inset) {
     setVar("--safe-top", `${inset.top}px`);
     setVar("--safe-bottom", `${inset.bottom}px`);
   }
 
-  document.documentElement.dataset.theme = "dark";
+  syncThemeChrome(getTheme());
 }
 
 export interface TelegramState {

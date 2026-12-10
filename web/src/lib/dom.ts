@@ -49,15 +49,16 @@ export function setHidden(node: Element | null, hidden: boolean): void {
 }
 
 export function avatar(url: string | null | undefined, name: string, size = 40): HTMLElement {
+  const radius = size >= 48 ? 16 : size >= 40 ? 14 : 11;
   const wrapper = h("span", {
-    class: "relative inline-flex shrink-0 select-none items-center justify-center overflow-hidden rounded-full",
-    attrs: { style: `width:${size}px;height:${size}px` },
+    class: "relative inline-flex shrink-0 select-none items-center justify-center overflow-hidden",
+    attrs: { style: `width:${size}px;height:${size}px;border-radius:${radius}px` },
   });
   const initial = (name.trim().charAt(0) || "?").toUpperCase();
   const fallback = h("span", {
-    class: "flex h-full w-full items-center justify-center text-sm font-semibold text-white",
+    class: "flex h-full w-full items-center justify-center text-sm font-bold text-white",
     text: initial,
-    attrs: { style: "background: linear-gradient(135deg, #7c3aed, #4c1d95)", "aria-hidden": "true" },
+    attrs: { style: "background: linear-gradient(135deg, #52525b, #27272a)", "aria-hidden": "true" },
   });
 
   if (url) {
@@ -76,11 +77,10 @@ export function avatar(url: string | null | undefined, name: string, size = 40):
 
 export function platformBadge(platform: Platform): HTMLElement {
   return h("span", {
-    class: "inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium tg-secondary tg-text",
+    class: `plat-badge ${platform === "twitch" ? "plat-badge-twitch" : "plat-badge-kick"}`,
     children: [
       h("span", {
-        class: platform === "twitch" ? "text-violet-400" : "text-green-400",
-        text: "●",
+        class: `plat-dot ${platform === "twitch" ? "plat-dot-twitch" : "plat-dot-kick"}`,
         attrs: { "aria-hidden": "true" },
       }),
       t(`platform.${platform}`),
@@ -89,15 +89,11 @@ export function platformBadge(platform: Platform): HTMLElement {
 }
 
 export function statusBadge(status: "online" | "offline" | "unknown"): HTMLElement {
+  const isOnline = status === "online";
   return h("span", {
-    class: `inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium ${
-      status === "online" ? "bg-red-500/15 text-red-400" : "tg-secondary tg-hint"
-    }`,
+    class: `status-badge ${isOnline ? "status-badge-online" : "status-badge-offline"}`,
     children: [
-      h("span", {
-        text: status === "online" ? "🔴" : status === "offline" ? "⚪" : "❔",
-        attrs: { "aria-hidden": "true" },
-      }),
+      isOnline ? h("span", { class: "status-dot-live", attrs: { "aria-hidden": "true" } }) : null,
       t(`status.${status}`),
     ],
   });
@@ -106,7 +102,7 @@ export function statusBadge(status: "online" | "offline" | "unknown"): HTMLEleme
 export function streamPreview(url: string | null | undefined, alt: string): HTMLElement | null {
   if (!url) return null;
   const image = h("img", {
-    class: "aspect-video w-full rounded-xl object-cover tg-secondary",
+    class: "aspect-video w-full rounded-[18px] object-cover tg-secondary",
     attrs: { src: url, alt, loading: "lazy" },
   });
   image.addEventListener("error", () => image.remove(), { once: true });

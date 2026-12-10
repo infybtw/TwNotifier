@@ -1,6 +1,7 @@
 import { navigate } from "astro:transitions/client";
 import { ensureSession } from "../auth";
 import {
+  avatar,
   clear,
   h,
   platformBadge,
@@ -12,6 +13,7 @@ import {
 } from "../dom";
 import { loadOnline, type Follow } from "../follows";
 import { LOCALE_EVENT, t } from "../i18n";
+import { icon } from "../icons";
 import { openExternal } from "../telegram";
 import { onPage, pageSignal } from "../page";
 import { LocalPager } from "../pagination";
@@ -19,12 +21,12 @@ import { Pager } from "../pager";
 import { errorState, renderCollection } from "../ui";
 
 function onlineCard(follow: Follow): HTMLElement {
-  const details = h("dl", { class: "space-y-1 text-xs tg-hint" });
+  const details = h("dl", { class: "space-y-1 text-[13px] leading-relaxed tg-subtitle" });
   if (follow.live?.status === "online" && follow.live.title) {
     details.append(h("div", {
       children: [
         h("dt", { class: "sr-only", text: t("details.stream_title") }),
-        h("dd", { class: "truncate", text: t("details.stream_title", { title: follow.live.title }) }),
+        h("dd", { class: "line-clamp-2", text: follow.live.title }),
       ],
     }));
   }
@@ -32,49 +34,64 @@ function onlineCard(follow: Follow): HTMLElement {
     details.append(h("div", {
       children: [
         h("dt", { class: "sr-only", text: t("details.viewers") }),
-        h("dd", { text: t("details.viewers", { count: follow.live.viewers }) }),
+        h("dd", { class: "text-xs font-medium tg-hint tabular-nums", text: t("details.viewers", { count: follow.live.viewers }) }),
       ],
     }));
   }
 
   const openButton = h("button", {
-    class: `rounded-lg px-2.5 py-1.5 text-xs font-medium ${
-      follow.platform === "twitch" ? "bg-violet-500/15 text-violet-400" : "bg-green-500/15 text-green-400"
-    }`,
-    text: t(`platform.${follow.platform}`),
+    class: "inline-flex h-8 shrink-0 items-center gap-1 rounded-full px-3.5 text-xs font-semibold tg-button",
     attrs: { type: "button", "aria-label": t("details.open_channel") },
+    children: [
+      t("common.open"),
+      icon("external", "h-3.5 w-3.5"),
+    ],
   });
   openButton.addEventListener("click", (event) => {
     event.stopPropagation();
     openExternal(follow.url);
   });
 
-  const card = h("div", {
-    class: "flex cursor-pointer flex-col gap-2.5 rounded-2xl p-4 tg-card",
+  const preview = streamPreview(follow.live?.previewUrl, follow.displayName);
+  const body = h("div", {
+    class: "flex flex-col gap-2.5 p-4",
     children: [
-      streamPreview(follow.live?.previewUrl, follow.displayName),
       h("div", {
-        class: "flex items-center justify-between gap-2",
+        class: "flex items-center justify-between gap-2.5",
         children: [
           h("div", {
-            class: "flex min-w-0 flex-col gap-1",
+            class: "flex min-w-0 items-center gap-2.5",
             children: [
-              h("span", { class: "truncate text-sm font-semibold tg-text", text: follow.displayName }),
-              h("span", {
-                class: "flex flex-wrap items-center gap-1.5",
-                children: [platformBadge(follow.platform), statusBadge(follow.online)],
+              avatar(null, follow.displayName, 38),
+              h("div", {
+                class: "flex min-w-0 flex-col gap-1",
+                children: [
+                  h("span", { class: "truncate text-sm font-semibold tracking-tight tg-text", text: follow.displayName }),
+                  h("span", {
+                    class: "flex flex-wrap items-center gap-1.5",
+                    children: [platformBadge(follow.platform), statusBadge(follow.online)],
+                  }),
+                ],
               }),
             ],
           }),
-          h("div", { class: "flex shrink-0 gap-2", children: [openButton] }),
+          openButton,
         ],
       }),
     ],
   });
 
   if (follow.live?.status === "online" && details.childElementCount > 0) {
-    card.append(details);
+    body.append(details);
   }
+
+  const card = h("div", {
+    class: "flex cursor-pointer flex-col overflow-hidden rounded-[26px] tg-card transition-transform active:scale-[0.99]",
+    children: [
+      preview ? h("div", { class: "p-2.5 pb-0", children: [preview] }) : null,
+      body,
+    ],
+  });
 
   card.addEventListener("click", () => {
     void navigate(`/follow/${follow.platform}/${encodeURIComponent(follow.channelId)}`);
@@ -119,6 +136,7 @@ onPage(() => {
         error: null,
         emptyMessage: t("online.empty"),
         renderItem: onlineCard,
+        listClass: "flex flex-col gap-3.5",
       });
     }
     setHidden(pagerRoot, !(items.length && !error));

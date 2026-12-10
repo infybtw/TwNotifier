@@ -1,26 +1,79 @@
 @import "tailwindcss";
 
 /*
- * Dark violet palette. The app ships its own minimalist theme instead of
- * mirroring the Telegram client theme; only viewport safe areas are applied
- * at runtime from `Telegram.WebApp`.
+ * Soft Pebble design system.
+ * Dark mode is the default; users can switch to light mode via the header toggle.
+ * Only viewport safe areas are read from Telegram.WebApp at runtime.
  */
-:root {
-  --tg-bg: #0c0913;
-  --tg-text: #ece8f8;
-  --tg-hint: #8d84ab;
-  --tg-subtitle: #b3aad1;
-  --tg-link: #a78bfa;
-  --tg-button: #7c3aed;
-  --tg-button-text: #ffffff;
-  --tg-secondary-bg: #1b1429;
-  --tg-header-bg: rgba(12, 9, 19, 0.82);
-  --tg-section-bg: #141021;
+:root,
+html[data-theme="dark"] {
+  --tg-bg: #111113;
+  --tg-section-bg: #1a1a1e;
+  --tg-secondary-bg: #242429;
+  --tg-hover-bg: #222227;
+  --tg-text: #f4f4f5;
+  --tg-subtitle: #a1a1aa;
+  --tg-hint: #71717a;
+  --tg-link: #e4e4e7;
+  --tg-button: #f4f4f5;
+  --tg-button-text: #111113;
+  --tg-button-active: #d4d4d8;
+  --tg-header-bg: rgba(17, 17, 19, 0.84);
+  --tg-nav-bg: rgba(26, 26, 30, 0.9);
   --tg-destructive: #f87171;
-  --tg-border: rgba(167, 139, 250, 0.14);
+  --tg-destructive-bg: rgba(248, 113, 113, 0.14);
+  --tg-border: rgba(255, 255, 255, 0.065);
+  --tg-divider: rgba(255, 255, 255, 0.065);
+  --tg-shadow: 0 2px 14px rgba(0, 0, 0, 0.25);
+  --tg-shadow-float: 0 12px 32px rgba(0, 0, 0, 0.5);
+  --tg-switch-off: #2e2e35;
+  --tg-switch-on: #f4f4f5;
+  --tg-switch-thumb: #ffffff;
+  --tg-switch-thumb-on: #111113;
+  --plat-twitch: #a78bfa;
+  --plat-twitch-bg: rgba(139, 92, 246, 0.14);
+  --plat-kick: #4ade80;
+  --plat-kick-bg: rgba(34, 197, 94, 0.14);
+  --status-live: #fb7185;
+  --status-live-bg: rgba(244, 63, 94, 0.14);
+  --status-live-text: #fda4af;
   --safe-top: 0px;
   --safe-bottom: 0px;
   color-scheme: dark;
+}
+
+html[data-theme="light"] {
+  --tg-bg: #f4f4f1;
+  --tg-section-bg: #ffffff;
+  --tg-secondary-bg: #ecece8;
+  --tg-hover-bg: #f7f7f5;
+  --tg-text: #161618;
+  --tg-subtitle: #52525b;
+  --tg-hint: #8c8c96;
+  --tg-link: #18181b;
+  --tg-button: #18181b;
+  --tg-button-text: #ffffff;
+  --tg-button-active: #27272a;
+  --tg-header-bg: rgba(244, 244, 241, 0.84);
+  --tg-nav-bg: rgba(255, 255, 255, 0.88);
+  --tg-destructive: #dc2626;
+  --tg-destructive-bg: #fef2f2;
+  --tg-border: rgba(24, 24, 27, 0.065);
+  --tg-divider: rgba(24, 24, 27, 0.07);
+  --tg-shadow: 0 2px 14px rgba(17, 17, 19, 0.045);
+  --tg-shadow-float: 0 10px 30px rgba(17, 17, 19, 0.09);
+  --tg-switch-off: #dfdfd9;
+  --tg-switch-on: #18181b;
+  --tg-switch-thumb: #ffffff;
+  --tg-switch-thumb-on: #ffffff;
+  --plat-twitch: #7c3aed;
+  --plat-twitch-bg: #f5f3ff;
+  --plat-kick: #16a34a;
+  --plat-kick-bg: #f0fdf4;
+  --status-live: #e11d48;
+  --status-live-bg: #fff1f2;
+  --status-live-text: #be123c;
+  color-scheme: light;
 }
 
 html,
@@ -33,43 +86,245 @@ body {
   margin: 0;
   background-color: var(--tg-bg);
   color: var(--tg-text);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
-  caret-color: var(--tg-link);
+  -webkit-tap-highlight-color: transparent;
+  caret-color: var(--tg-text);
   scrollbar-color: var(--tg-hint) var(--tg-bg);
+  transition: background-color 180ms ease, color 180ms ease;
 }
 
 ::selection {
-  background: rgba(124, 58, 237, 0.45);
+  background: rgba(161, 161, 170, 0.3);
 }
 
 [hidden] {
   display: none !important;
 }
 
-/* Utility classes bound to the app palette. */
+/* Core Soft Pebble surfaces and semantic utilities */
 .tg-bg { background-color: var(--tg-bg); }
 .tg-card {
   background-color: var(--tg-section-bg);
   border: 1px solid var(--tg-border);
+  box-shadow: var(--tg-shadow);
 }
 .tg-secondary {
   background-color: var(--tg-secondary-bg);
-  border: 1px solid var(--tg-border);
+  border: 1px solid transparent;
 }
 .tg-text { color: var(--tg-text); }
+.tg-subtitle { color: var(--tg-subtitle); }
 .tg-hint { color: var(--tg-hint); }
 .tg-link { color: var(--tg-link); }
 .tg-button {
   background-color: var(--tg-button);
   color: var(--tg-button-text);
-  transition: background-color 120ms ease, opacity 120ms ease;
+  transition: background-color 120ms ease, opacity 120ms ease, transform 120ms ease;
 }
-.tg-button:not(:disabled):active { background-color: #6d28d9; }
+.tg-button:not(:disabled):active {
+  background-color: var(--tg-button-active);
+  transform: scale(0.98);
+}
 .tg-destructive { color: var(--tg-destructive); }
+.tg-button:disabled { opacity: 0.45; }
 
-.tg-button:disabled {
+.pebble-danger-btn {
+  background-color: var(--tg-destructive-bg);
+  color: var(--tg-destructive);
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+.pebble-danger-btn:not(:disabled):active { transform: scale(0.98); }
+.pebble-danger-btn:disabled { opacity: 0.45; }
+
+/* Inset grouped pebble list container */
+.pebble-group {
+  border-radius: 1.625rem;
+  background-color: var(--tg-section-bg);
+  border: 1px solid var(--tg-border);
+  box-shadow: var(--tg-shadow);
+  overflow: hidden;
+}
+
+.pebble-group > li,
+.pebble-group > .pebble-row {
+  position: relative;
+}
+
+.pebble-group > li + li::before,
+.pebble-group > .pebble-row + .pebble-row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 1rem;
+  right: 1rem;
+  height: 1px;
+  background-color: var(--tg-divider);
+  pointer-events: none;
+}
+
+.pebble-row-link {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.875rem 1rem;
+  text-align: left;
+  transition: background-color 140ms ease;
+}
+.pebble-row-link:hover {
+  background-color: var(--tg-hover-bg);
+}
+
+/* Soft Pebble input */
+.pebble-input {
+  width: 100%;
+  border-radius: 1rem;
+  background-color: var(--tg-section-bg);
+  border: 1px solid var(--tg-border);
+  box-shadow: var(--tg-shadow);
+  color: var(--tg-text);
+  outline: none;
+  transition: border-color 150ms ease;
+}
+.pebble-input::placeholder { color: var(--tg-hint); }
+.pebble-input:focus { border-color: var(--tg-button); }
+
+/* Segmented pill control */
+.pebble-segmented {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border-radius: 1rem;
+  background-color: var(--tg-secondary-bg);
+}
+.pebble-segmented button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  min-height: 2.25rem;
+  padding: 0.375rem 0.625rem;
+  border-radius: 0.75rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--tg-subtitle);
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
+}
+.pebble-segmented button[aria-pressed="true"] {
+  background-color: var(--tg-section-bg);
+  color: var(--tg-text);
+  box-shadow: var(--tg-shadow);
+}
+.pebble-segmented button:not([aria-pressed="true"]):hover {
+  color: var(--tg-text);
+}
+
+/* Tactile iOS/Pebble switch built directly on <input type="checkbox"> */
+.pebble-switch {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  width: 3rem;
+  height: 1.75rem;
+  flex-shrink: 0;
+  border-radius: 9999px;
+  background-color: var(--tg-switch-off);
+  cursor: pointer;
+  transition: background-color 180ms ease;
+}
+.pebble-switch::after {
+  content: "";
+  position: absolute;
+  top: 0.1875rem;
+  left: 0.1875rem;
+  width: 1.375rem;
+  height: 1.375rem;
+  border-radius: 9999px;
+  background-color: var(--tg-switch-thumb);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+  transition: transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1), background-color 180ms ease;
+}
+.pebble-switch:checked {
+  background-color: var(--tg-switch-on);
+}
+.pebble-switch:checked::after {
+  transform: translateX(1.25rem);
+  background-color: var(--tg-switch-thumb-on);
+}
+.pebble-switch:disabled {
   opacity: 0.45;
+  cursor: default;
+}
+
+/* Platform & status badges */
+.plat-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3125rem;
+  height: 1.375rem;
+  padding: 0 0.5625rem;
+  border-radius: 9999px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+}
+.plat-badge-twitch {
+  background-color: var(--plat-twitch-bg);
+  color: var(--plat-twitch);
+}
+.plat-badge-kick {
+  background-color: var(--plat-kick-bg);
+  color: var(--plat-kick);
+}
+.plat-dot {
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 9999px;
+  display: inline-block;
+  flex-shrink: 0;
+}
+.plat-dot-twitch { background-color: var(--plat-twitch); }
+.plat-dot-kick { background-color: var(--plat-kick); }
+
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3125rem;
+  height: 1.375rem;
+  padding: 0 0.5625rem;
+  border-radius: 9999px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+}
+.status-badge-online {
+  background-color: var(--status-live-bg);
+  color: var(--status-live-text);
+}
+.status-badge-offline {
+  background-color: var(--tg-secondary-bg);
+  color: var(--tg-hint);
+}
+.status-dot-live {
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 9999px;
+  background-color: var(--status-live);
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+/* Section label */
+.pebble-section-label {
+  font-size: 0.6875rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--tg-hint);
+  padding-inline: 0.375rem;
 }
 
 /* Indeterminate progress bar for long-running admin actions. */
@@ -86,7 +341,7 @@ body {
   left: 0;
   width: 40%;
   border-radius: 9999px;
-  background: linear-gradient(90deg, transparent, var(--tg-button), var(--tg-link), transparent);
+  background: linear-gradient(90deg, transparent, var(--tg-button), transparent);
   animation: tg-progress-slide 1.2s ease-in-out infinite;
 }
 
@@ -104,19 +359,46 @@ body {
 /* Frosted bars for the sticky header and bottom navigation. */
 .tg-bar {
   background-color: var(--tg-header-bg);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+.tg-nav-bar {
+  background-color: var(--tg-nav-bg);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+}
+
+.pebble-nav-link {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.1875rem;
+  min-height: 3rem;
+  border-radius: 1rem;
+  padding: 0.375rem 0.25rem;
+  font-size: 0.625rem;
+  font-weight: 600;
+  color: var(--tg-hint);
+  transition: background-color 150ms ease, color 150ms ease;
+}
+.pebble-nav-link:hover {
+  color: var(--tg-text);
+}
+.pebble-nav-link[aria-current="page"] {
+  background-color: var(--tg-secondary-bg);
+  color: var(--tg-text);
 }
 
 .safe-top { padding-top: calc(0.75rem + var(--safe-top)); }
-.safe-bottom { padding-bottom: calc(0.75rem + var(--safe-bottom)); }
+.safe-bottom { padding-bottom: calc(0.625rem + var(--safe-bottom)); }
 .app-shell { display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }
 .app-main { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; }
 
 /* Modal confirmation dialogs, built on the native <dialog> element. */
 .app-dialog {
   width: 100%;
-  max-width: 28rem;
+  max-width: 26rem;
   margin: auto auto 0;
   padding: 1rem;
   border: 0;
@@ -124,9 +406,9 @@ body {
   color: var(--tg-text);
 }
 .app-dialog::backdrop {
-  background-color: rgba(6, 4, 12, 0.68);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
+  background-color: rgba(12, 12, 14, 0.56);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
 }
 .app-dialog[open] .app-dialog-panel {
   animation: tg-dialog-in 160ms ease;
@@ -144,7 +426,7 @@ body {
 
 /* Visible keyboard focus for accessibility. */
 :focus-visible {
-  outline: 2px solid var(--tg-link);
+  outline: 2px solid var(--tg-button);
   outline-offset: 2px;
 }
 
@@ -170,12 +452,12 @@ body {
   justify-content: space-between;
   gap: 0.75rem 1rem;
   padding-block: 1rem 0.25rem;
-  border-top: 1px solid var(--tg-border);
+  border-top: 1px solid var(--tg-divider);
   font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
 }
 
-.pagination-status { color: var(--tg-subtitle); }
+.pagination-status { color: var(--tg-subtitle); font-weight: 500; }
 
 .pagination-actions { display: flex; flex: 1 1 13rem; gap: 0.5rem; }
 .pagination-actions button {
@@ -187,16 +469,18 @@ body {
   min-height: 2.75rem;
   padding: 0.5rem 0.75rem;
   border: 1px solid var(--tg-border);
-  border-radius: 0.75rem;
-  background: var(--tg-secondary-bg);
+  border-radius: 1rem;
+  background: var(--tg-section-bg);
+  box-shadow: var(--tg-shadow);
   color: var(--tg-text);
   font-weight: 600;
   cursor: pointer;
+  transition: background-color 140ms ease, transform 120ms ease;
 }
 .pagination-actions svg { width: 1rem; height: 1rem; flex-shrink: 0; }
-.pagination-actions button:disabled { opacity: 0.4; cursor: default; }
-.pagination-actions button:not(:disabled):hover { background: #281e3b; }
-.pagination-actions button:not(:disabled):active { background: #34264b; }
+.pagination-actions button:disabled { opacity: 0.4; cursor: default; box-shadow: none; }
+.pagination-actions button:not(:disabled):hover { background: var(--tg-hover-bg); }
+.pagination-actions button:not(:disabled):active { transform: scale(0.98); }
 
 .section-switcher {
   display: grid;
@@ -204,22 +488,34 @@ body {
   grid-auto-columns: minmax(0, 1fr);
   gap: 0.25rem;
   padding: 0.25rem;
-  border-radius: 0.75rem;
+  border-radius: 1rem;
   background: var(--tg-secondary-bg);
 }
 .section-switcher button {
-  min-height: 2.75rem;
+  min-height: 2.5rem;
   min-width: 0;
   padding: 0.5rem 0.25rem;
-  border-radius: 0.5rem;
+  border-radius: 0.75rem;
   color: var(--tg-subtitle);
   font-size: 0.75rem;
+  font-weight: 600;
   overflow-wrap: anywhere;
   cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
 }
-.section-switcher button[aria-pressed="true"] { background: var(--tg-button); color: var(--tg-button-text); }
+.section-switcher button[aria-pressed="true"] {
+  background: var(--tg-section-bg);
+  color: var(--tg-text);
+  box-shadow: var(--tg-shadow);
+}
 .section-switcher button:not([aria-pressed="true"]):hover { color: var(--tg-text); }
 
 @media (max-width: 359px) {
   .section-switcher { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* Theme toggle icon visibility */
+[data-theme-icon="sun"] { display: block; }
+[data-theme-icon="moon"] { display: none; }
+html[data-theme="light"] [data-theme-icon="sun"] { display: none; }
+html[data-theme="light"] [data-theme-icon="moon"] { display: block; }

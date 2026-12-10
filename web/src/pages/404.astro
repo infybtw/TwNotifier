@@ -3,8 +3,13 @@ import AppLayout from "../layouts/AppLayout.astro";
 ---
 <AppLayout>
   <section class="mx-auto flex max-w-md flex-col items-center gap-4 px-4 py-16 text-center">
-    <span class="text-4xl" aria-hidden="true">🧭</span>
-    <h1 class="text-xl font-semibold tg-text" data-i18n="error.NOT_FOUND"></h1>
-    <a href="/" class="rounded-xl px-5 py-3 text-sm font-semibold tg-button" data-i18n="nav.follows"></a>
+    <span class="grid h-14 w-14 place-items-center rounded-[18px] tg-card tg-subtitle" aria-hidden="true">
+      <svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="10" />
+        <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" />
+      </svg>
+    </span>
+    <h1 class="text-xl font-bold tracking-tight tg-text" data-i18n="error.NOT_FOUND"></h1>
+    <a href="/" class="rounded-2xl px-5 py-3 text-sm font-semibold tg-button" data-i18n="nav.follows"></a>
   </section>
 </AppLayout>

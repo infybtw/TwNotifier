@@ -59,9 +59,6 @@ onPage(() => {
 
     languageButtons.forEach((button) => {
       const active = button.dataset.language === settings?.language;
-      button.classList.toggle("tg-button", active);
-      button.classList.toggle("tg-secondary", !active);
-      button.classList.toggle("tg-text", !active);
       button.setAttribute("aria-pressed", String(active));
       button.disabled = !settings || saving;
     });

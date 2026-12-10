@@ -6,19 +6,24 @@ import Pagination from "../../../components/Pagination.astro";
 <AppLayout>
   <section id="page-admin-users" data-page="admin-users" class="flex flex-col gap-4" data-paginated>
     <BackLink href="/admin" labelKey="admin.title" />
-    <h1 class="text-lg font-semibold tracking-tight tg-text" data-i18n="admin.users.title"></h1>
+    <h1 class="px-1 text-2xl font-bold tracking-tight tg-text" data-i18n="admin.users.title"></h1>
 
-    <input
-      type="search"
-      data-users-search
-      class="w-full rounded-xl px-4 py-2.5 text-sm tg-card tg-text placeholder:text-[var(--tg-hint)]"
-      data-i18n-placeholder="admin.users.search"
-      data-i18n-aria-label="admin.users.search"
-      maxlength="64"
-    />
+    <div class="relative flex items-center">
+      <svg class="pointer-events-none absolute left-3.5 h-4 w-4 tg-hint" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="11" cy="11" r="7.5" />
+        <path d="m20 20-3.8-3.8" />
+      </svg>
+      <input
+        type="search"
+        data-users-search
+        class="pebble-input h-11 pl-10 pr-4 text-sm"
+        data-i18n-placeholder="admin.users.search"
+        data-i18n-aria-label="admin.users.search"
+        maxlength="64"
+      />
+    </div>
 
     <div data-users-list></div>
     <Pagination />
   </section>
 </AppLayout>
-

@@ -1,24 +1,28 @@
 import { t } from "./i18n";
 import { clear, h } from "./dom";
+import { icon } from "./icons";
 
 export function loadingState(message?: string): HTMLElement {
   return h("div", {
-    class: "flex flex-col items-center gap-3 py-10 text-center tg-hint",
+    class: "flex flex-col items-center gap-3 rounded-[26px] px-5 py-10 text-center tg-card tg-hint",
     children: [
-      h("span", { class: "text-3xl", text: "⏳", attrs: { "aria-hidden": "true" } }),
-      h("p", { text: message ?? t("common.loading") }),
+      icon("loader", "h-6 w-6 animate-spin tg-subtitle"),
+      h("p", { class: "text-sm font-medium", text: message ?? t("common.loading") }),
     ],
   });
 }
 
 export function errorState(message?: string, retry?: () => void): HTMLElement {
   const children: Array<Node | string> = [
-    h("span", { class: "text-3xl", text: "⚠️", attrs: { "aria-hidden": "true" } }),
-    h("p", { class: "tg-hint", text: message ?? t("common.error") }),
+    h("span", {
+      class: "grid h-11 w-11 place-items-center rounded-[14px] tg-secondary tg-destructive",
+      children: [icon("alert", "h-5 w-5")],
+    }),
+    h("p", { class: "text-sm tg-subtitle", text: message ?? t("common.error") }),
   ];
   if (retry) {
     const button = h("button", {
-      class: "rounded-lg px-4 py-2 text-sm font-medium tg-button",
+      class: "mt-1 rounded-2xl px-4 py-2.5 text-sm font-semibold tg-button",
       text: t("common.retry"),
       attrs: { type: "button" },
     });
@@ -26,7 +30,7 @@ export function errorState(message?: string, retry?: () => void): HTMLElement {
     children.push(button);
   }
   return h("div", {
-    class: "flex flex-col items-center gap-3 py-10 text-center",
+    class: "flex flex-col items-center gap-3 rounded-[26px] px-5 py-10 text-center tg-card",
     children,
   });
 }
@@ -36,18 +40,21 @@ export function emptyState(
   action?: { label: string; href: string },
 ): HTMLElement {
   const children: Array<Node | string> = [
-    h("span", { class: "text-3xl", text: "📭", attrs: { "aria-hidden": "true" } }),
-    h("p", { class: "tg-hint", text: message ?? t("common.empty") }),
+    h("span", {
+      class: "grid h-11 w-11 place-items-center rounded-[14px] tg-secondary tg-hint",
+      children: [icon("inbox", "h-5 w-5")],
+    }),
+    h("p", { class: "text-sm tg-subtitle", text: message ?? t("common.empty") }),
   ];
   if (action) {
     children.push(h("a", {
-      class: "rounded-lg px-4 py-2 text-sm font-medium tg-button",
+      class: "mt-1 rounded-2xl px-4 py-2.5 text-sm font-semibold tg-button",
       text: action.label,
       attrs: { href: action.href },
     }));
   }
   return h("div", {
-    class: "flex flex-col items-center gap-3 py-10 text-center",
+    class: "flex flex-col items-center gap-3 rounded-[26px] px-5 py-10 text-center tg-card",
     children,
   });
 }
@@ -89,7 +96,7 @@ export function renderCollection<T>(container: Element, options: CollectionOptio
     return;
   }
 
-  const list = h("ul", { class: options.listClass ?? "flex flex-col gap-2" });
+  const list = h("ul", { class: options.listClass ?? "flex flex-col gap-2.5" });
   for (const item of options.items) {
     list.append(h("li", { children: [options.renderItem(item)] }));
   }
@@ -97,7 +104,7 @@ export function renderCollection<T>(container: Element, options: CollectionOptio
 
   if (options.error) {
     if (options.errorStyle === "inline") {
-      container.append(h("p", { class: "text-sm tg-destructive", text: options.error }));
+      container.append(h("p", { class: "mt-2 text-sm tg-destructive", text: options.error }));
     } else {
       container.append(errorState(options.error, options.retry));
     }
@@ -107,8 +114,8 @@ export function renderCollection<T>(container: Element, options: CollectionOptio
 export function notice(text: string, options: { destructive?: boolean } = {}): HTMLElement {
   return h("p", {
     class: options.destructive
-      ? "rounded-2xl px-4 py-3 text-sm tg-card tg-destructive"
-      : "rounded-2xl px-4 py-3 text-sm tg-card tg-text",
+      ? "rounded-[22px] px-4 py-3.5 text-sm font-medium tg-card tg-destructive"
+      : "rounded-[22px] px-4 py-3.5 text-sm font-medium tg-card tg-text",
     text,
   });
 }
