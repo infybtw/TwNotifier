@@ -12,10 +12,16 @@ const INSTALL_DIRS = ['apps/shared', 'apps/backend', 'apps/twitch-eventsub', 'ap
 const DEFAULT_POSTGRES_PORT = 54322
 const DEFAULT_NATS_PORT = 4222
 const DEFAULT_HTTP_PORT = 3000
+const DEFAULT_TWITCH_MOCK_ADMIN_PORT = 3333
+const DEFAULT_TWITCH_MOCK_HTTP_PORT = 7777
+const DEFAULT_TWITCH_MOCK_WS_PORT = 8081
 
 interface InfraPorts {
 	postgres: number
 	nats: number
+	twitchMockAdmin: number
+	twitchMockHttp: number
+	twitchMockWs: number
 	http?: number
 }
 
@@ -59,6 +65,26 @@ function localNatsUrl(port = localNatsPort()): string {
 	return `nats://localhost:${port}`
 }
 
+function isLocalOrMockUrl(raw: string | undefined): boolean {
+	if (!raw) return true
+	try {
+		const { hostname } = new URL(raw)
+		return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === 'twitch-mock'
+	} catch {
+		return false
+	}
+}
+
+function localTwitchEnv(ports?: InfraPorts): Record<string, string> {
+	const httpPort = ports?.twitchMockHttp ?? DEFAULT_TWITCH_MOCK_HTTP_PORT
+	const wsPort = ports?.twitchMockWs ?? DEFAULT_TWITCH_MOCK_WS_PORT
+	const env: Record<string, string> = {}
+	if (isLocalOrMockUrl(process.env.TWITCH_HELIX)) env.TWITCH_HELIX = `http://localhost:${httpPort}`
+	if (isLocalOrMockUrl(process.env.TWITCH_OAUTH)) env.TWITCH_OAUTH = `http://localhost:${httpPort}`
+	if (isLocalOrMockUrl(process.env.TWITCH_WS)) env.TWITCH_WS = `ws://localhost:${wsPort}/ws`
+	return env
+}
+
 function localCorsOrigins(): string {
 	const origins = new Set(
 		(process.env.CORS_ORIGINS ?? '')
@@ -96,6 +122,9 @@ async function currentComposePorts(): Promise<Partial<InfraPorts>> {
 			for (const publisher of container.Publishers ?? []) {
 				if (publisher.TargetPort === 5432 && publisher.PublishedPort) ports.postgres = publisher.PublishedPort
 				if (publisher.TargetPort === 4222 && publisher.PublishedPort) ports.nats = publisher.PublishedPort
+				if (publisher.TargetPort === 3333 && publisher.PublishedPort) ports.twitchMockAdmin = publisher.PublishedPort
+				if (publisher.TargetPort === 7777 && publisher.PublishedPort) ports.twitchMockHttp = publisher.PublishedPort
+				if (publisher.TargetPort === 8081 && publisher.PublishedPort) ports.twitchMockWs = publisher.PublishedPort
 				if (publisher.TargetPort === 3000 && publisher.PublishedPort) ports.http = publisher.PublishedPort
 			}
 		} catch {
@@ -149,13 +178,39 @@ async function startInfra(signal: AbortSignal): Promise<InfraPorts | undefined> 
 	const current = await currentComposePorts()
 	const postgresPort = await resolvePort('PostgreSQL', DEFAULT_POSTGRES_PORT, 'POSTGRES_HOST_PORT', current.postgres)
 	const natsPort = await resolvePort('NATS', DEFAULT_NATS_PORT, 'NATS_HOST_PORT', current.nats)
+	const twitchMockAdminPort = await resolvePort(
+		'Twitch Mock Admin',
+		DEFAULT_TWITCH_MOCK_ADMIN_PORT,
+		'TWITCH_MOCK_ADMIN_PORT',
+		current.twitchMockAdmin,
+	)
+	const twitchMockHttpPort = await resolvePort(
+		'Twitch Mock HTTP',
+		DEFAULT_TWITCH_MOCK_HTTP_PORT,
+		'TWITCH_MOCK_HTTP_PORT',
+		current.twitchMockHttp,
+	)
+	const twitchMockWsPort = await resolvePort(
+		'Twitch Mock WS',
+		DEFAULT_TWITCH_MOCK_WS_PORT,
+		'TWITCH_MOCK_WS_PORT',
+		current.twitchMockWs,
+	)
 
-	log.info('Starting PostgreSQL and NATS with Docker Compose...')
-	const result = await $`docker compose -f ${COMPOSE_FILE} up -d --wait postgres nats`
+	const kickWebhookUrl =
+		process.env.KICK_WEBHOOK_URL ||
+		`http://host.docker.internal:${process.env.KICK_HTTP_PORT || '3013'}/webhook/kick`
+
+	log.info('Starting PostgreSQL, NATS, and Twitch Mock with Docker Compose...')
+	const result = await $`docker compose -f ${COMPOSE_FILE} up -d --wait postgres nats twitch-mock`
 		.env({
 			...process.env,
 			POSTGRES_HOST_PORT: String(postgresPort),
 			NATS_HOST_PORT: String(natsPort),
+			TWITCH_MOCK_ADMIN_PORT: String(twitchMockAdminPort),
+			TWITCH_MOCK_HTTP_PORT: String(twitchMockHttpPort),
+			TWITCH_MOCK_WS_PORT: String(twitchMockWsPort),
+			KICK_WEBHOOK_URL: kickWebhookUrl,
 		})
 		.quiet()
 		.nothrow()
@@ -163,18 +218,31 @@ async function startInfra(signal: AbortSignal): Promise<InfraPorts | undefined> 
 		const details = [result.stderr.toString(), result.stdout.toString()].filter(Boolean).join('\n')
 		throw new Error(details.trim() || `docker compose exited with code ${result.exitCode}`)
 	}
-	log.success(`PostgreSQL (:${postgresPort}) and NATS (:${natsPort}) are running`)
+	log.success(
+		`PostgreSQL (:${postgresPort}), NATS (:${natsPort}), and Twitch Mock (:${twitchMockHttpPort}/:${twitchMockWsPort}) are running`,
+	)
 
 	log.info(`Waiting for PostgreSQL on 127.0.0.1:${postgresPort}...`)
 	if (!(await waitForPort(postgresPort, signal))) return
 	log.info(`Waiting for NATS on 127.0.0.1:${natsPort}...`)
 	if (!(await waitForPort(natsPort, signal))) return
-	return { postgres: postgresPort, nats: natsPort }
+	log.info(`Waiting for Twitch Mock on 127.0.0.1:${twitchMockHttpPort}...`)
+	if (!(await waitForPort(twitchMockHttpPort, signal))) return
+	log.info(`Waiting for Twitch Mock WS on 127.0.0.1:${twitchMockWsPort}...`)
+	if (!(await waitForPort(twitchMockWsPort, signal))) return
+	return {
+		postgres: postgresPort,
+		nats: natsPort,
+		twitchMockAdmin: twitchMockAdminPort,
+		twitchMockHttp: twitchMockHttpPort,
+		twitchMockWs: twitchMockWsPort,
+	}
 }
 
 function serviceGroups(watch: boolean, skipWeb: boolean, ports?: InfraPorts): Service[][] {
 	const bun = watch ? ['bun', '--watch'] : ['bun']
 	const commonEnv = { NATS_URL: localNatsUrl(ports?.nats) }
+	const twitchEnv = localTwitchEnv(ports)
 	const twitchRpcAddr = process.env.DEV_TWITCH_EVENTSUB_ADDR || `localhost:${process.env.TWITCH_GRPC_PORT || '3010'}`
 	const kickRpcAddr = process.env.DEV_KICK_EVENTSUB_ADDR || `localhost:${process.env.KICK_GRPC_PORT || '3011'}`
 
@@ -186,6 +254,7 @@ function serviceGroups(watch: boolean, skipWeb: boolean, ports?: InfraPorts): Se
 				cwd: join(ROOT, 'apps/backend'),
 				env: {
 					...commonEnv,
+					...twitchEnv,
 					POSTGRES_HOST: localPostgresHost(),
 					POSTGRES_PORT: String(ports?.postgres ?? localPostgresPort()),
 					CORS_ORIGINS: localCorsOrigins(),
@@ -197,13 +266,19 @@ function serviceGroups(watch: boolean, skipWeb: boolean, ports?: InfraPorts): Se
 				name: 'twitch-eventsub',
 				cmd: [...bun, 'src/index.ts'],
 				cwd: join(ROOT, 'apps/twitch-eventsub'),
-				env: commonEnv,
+				env: {
+					...commonEnv,
+					...twitchEnv,
+				},
 			}),
 			new Service({
 				name: 'kick-eventsub',
 				cmd: [...bun, 'src/index.ts'],
 				cwd: join(ROOT, 'apps/kick-eventsub'),
-				env: commonEnv,
+				env: {
+					...commonEnv,
+					KICK_API: `http://localhost:${ports?.twitchMockHttp ?? DEFAULT_TWITCH_MOCK_HTTP_PORT}`,
+				},
 			}),
 		],
 	]
@@ -242,8 +317,8 @@ async function stopDocker() {
 		throw new Error('docker is required by `bun dev --stop-docker`')
 	}
 
-	log.info('Stopping Docker infrastructure (PostgreSQL, NATS)...')
-	const result = await $`docker compose -f ${COMPOSE_FILE} stop postgres nats`.nothrow()
+	log.info('Stopping Docker infrastructure (PostgreSQL, NATS, Twitch Mock)...')
+	const result = await $`docker compose -f ${COMPOSE_FILE} stop postgres nats twitch-mock`.nothrow()
 	if (result.exitCode !== 0) {
 		const details = [result.stderr.toString(), result.stdout.toString()].filter(Boolean).join('\n')
 		throw new Error(details.trim() || `docker compose exited with code ${result.exitCode}`)
@@ -260,17 +335,39 @@ async function dockerOnly(signal: AbortSignal) {
 	const postgresPort = await resolvePort('PostgreSQL', DEFAULT_POSTGRES_PORT, 'POSTGRES_HOST_PORT', current.postgres)
 	const natsPort = await resolvePort('NATS', DEFAULT_NATS_PORT, 'NATS_HOST_PORT', current.nats)
 	const httpPort = await resolvePort('Dev HTTP', DEFAULT_HTTP_PORT, 'DEV_HTTP_PORT', current.http)
+	const twitchMockAdminPort = await resolvePort(
+		'Twitch Mock Admin',
+		DEFAULT_TWITCH_MOCK_ADMIN_PORT,
+		'TWITCH_MOCK_ADMIN_PORT',
+		current.twitchMockAdmin,
+	)
+	const twitchMockHttpPort = await resolvePort(
+		'Twitch Mock HTTP',
+		DEFAULT_TWITCH_MOCK_HTTP_PORT,
+		'TWITCH_MOCK_HTTP_PORT',
+		current.twitchMockHttp,
+	)
+	const twitchMockWsPort = await resolvePort(
+		'Twitch Mock WS',
+		DEFAULT_TWITCH_MOCK_WS_PORT,
+		'TWITCH_MOCK_WS_PORT',
+		current.twitchMockWs,
+	)
 	const env = {
 		...process.env,
 		POSTGRES_HOST_PORT: String(postgresPort),
 		NATS_HOST_PORT: String(natsPort),
 		DEV_HTTP_PORT: String(httpPort),
+		TWITCH_MOCK_ADMIN_PORT: String(twitchMockAdminPort),
+		TWITCH_MOCK_HTTP_PORT: String(twitchMockHttpPort),
+		TWITCH_MOCK_WS_PORT: String(twitchMockWsPort),
 	}
 
 	console.log([
 		'',
 		`Mini App / API:   http://localhost:${httpPort}`,
 		`API path:         http://localhost:${httpPort}${process.env.API_PATH || '/api/v1'}`,
+		`Twitch Mock UI:   http://localhost:${twitchMockAdminPort}/admin`,
 		`PostgreSQL:       localhost:${postgresPort}`,
 		`NATS:             localhost:${natsPort}`,
 		'',
@@ -297,7 +394,12 @@ function printUrls(skipWeb: boolean, ports?: InfraPorts) {
 		`Kick webhook:     http://localhost:${process.env.KICK_HTTP_PORT || '3013'}/webhook/kick`,
 	]
 	if (!skipWeb) lines.push('Mini App:         http://localhost:3001')
-	lines.push(`PostgreSQL:       localhost:${ports?.postgres ?? localPostgresPort()}`, `NATS:             localhost:${ports?.nats ?? localNatsPort()}`, '')
+	lines.push(
+		`Twitch Mock UI:   http://localhost:${ports?.twitchMockAdmin ?? DEFAULT_TWITCH_MOCK_ADMIN_PORT}/admin`,
+		`PostgreSQL:       localhost:${ports?.postgres ?? localPostgresPort()}`,
+		`NATS:             localhost:${ports?.nats ?? localNatsPort()}`,
+		'',
+	)
 	console.log(lines.join('\n'))
 }
 
@@ -371,7 +473,7 @@ async function down() {
 
 export const devCommand: Command = {
 	name: 'dev',
-	description: 'start the whole project locally (PostgreSQL + NATS in Docker) or fully in Docker with --docker-only',
+	description: 'start the whole project locally (PostgreSQL + NATS + Twitch Mock in Docker) or fully in Docker with --docker-only',
 	usage: 'flags: --docker-only --stop-docker --skip-docker --skip-install --skip-web --no-watch',
 	run: dev,
 }

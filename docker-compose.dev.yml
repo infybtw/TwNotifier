@@ -1,6 +1,6 @@
 # Full local stack: everything runs in containers.
-# `bun dev` uses only `postgres` and `nats` from this file and runs the Bun
-# services + Mini App locally through `cli/`.
+# `bun dev` uses only `postgres`, `nats`, and `twitch-mock` from this file and
+# runs the Bun services + Mini App locally through `cli/`.
 services:
   postgres:
     image: postgres:16
@@ -33,6 +33,28 @@ services:
       timeout: 5s
       retries: 5
 
+  twitch-mock:
+    build:
+      context: https://github.com/Satont/twitch-mock.git#main
+    restart: unless-stopped
+    environment:
+      PORT: 7777
+      WS_ADDR: :8081
+      ADMIN_ADDR: :3333
+      STORAGE: ${TWITCH_MOCK_STORAGE:-memory}
+      SQLITE_PATH: /data/twitch-mock.sqlite
+    volumes:
+      - twitch-mock-data:/data
+    ports:
+      - "${TWITCH_MOCK_ADMIN_PORT:-3333}:3333"
+      - "${TWITCH_MOCK_HTTP_PORT:-7777}:7777"
+      - "${TWITCH_MOCK_WS_PORT:-8081}:8081"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:7777/health >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
   backend:
     build:
       context: .
@@ -42,12 +64,16 @@ services:
       NATS_URL: nats://nats:4222
       POSTGRES_HOST: postgres
       POSTGRES_PORT: 5432
+      TWITCH_HELIX: http://twitch-mock:7777
+      TWITCH_OAUTH: http://twitch-mock:7777
       TWITCH_EVENTSUB_ADDR: twitch-eventsub:${TWITCH_GRPC_PORT:-3010}
       KICK_EVENTSUB_ADDR: kick-eventsub:${KICK_GRPC_PORT:-3011}
     depends_on:
       postgres:
         condition: service_healthy
       nats:
+        condition: service_healthy
+      twitch-mock:
         condition: service_healthy
 
   twitch-eventsub:
@@ -57,8 +83,13 @@ services:
     env_file: .env
     environment:
       NATS_URL: nats://nats:4222
+      TWITCH_WS: ws://twitch-mock:8081/ws
+      TWITCH_HELIX: http://twitch-mock:7777
+      TWITCH_OAUTH: http://twitch-mock:7777
     depends_on:
       nats:
+        condition: service_healthy
+      twitch-mock:
         condition: service_healthy
 
   kick-eventsub:
@@ -96,3 +127,4 @@ services:
 volumes:
   pgdata:
   nats-data:
+  twitch-mock-data:
