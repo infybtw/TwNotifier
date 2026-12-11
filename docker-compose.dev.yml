@@ -35,12 +35,15 @@ services:
 
   twitch-mock:
     build:
-      context: https://github.com/Satont/twitch-mock.git#main
+      context: https://github.com/infybtw/twitch-mock.git#main
     restart: unless-stopped
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     environment:
       PORT: 7777
       WS_ADDR: :8081
       ADMIN_ADDR: :3333
+      KICK_WEBHOOK_URL: ${KICK_WEBHOOK_URL:-http://kick-eventsub:${KICK_HTTP_PORT:-3013}/webhook/kick}
       STORAGE: ${TWITCH_MOCK_STORAGE:-memory}
       SQLITE_PATH: /data/twitch-mock.sqlite
     volumes:
@@ -66,6 +69,8 @@ services:
       POSTGRES_PORT: 5432
       TWITCH_HELIX: http://twitch-mock:7777
       TWITCH_OAUTH: http://twitch-mock:7777
+      KICK_API: http://twitch-mock:7777
+      KICK_OAUTH: http://twitch-mock:7777
       TWITCH_EVENTSUB_ADDR: twitch-eventsub:${TWITCH_GRPC_PORT:-3010}
       KICK_EVENTSUB_ADDR: kick-eventsub:${KICK_GRPC_PORT:-3011}
     depends_on:
@@ -99,8 +104,12 @@ services:
     env_file: .env
     environment:
       NATS_URL: nats://nats:4222
+      KICK_API: http://twitch-mock:7777
+      KICK_OAUTH: http://twitch-mock:7777
     depends_on:
       nats:
+        condition: service_healthy
+      twitch-mock:
         condition: service_healthy
 
   web:

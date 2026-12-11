@@ -85,6 +85,14 @@ function localTwitchEnv(ports?: InfraPorts): Record<string, string> {
 	return env
 }
 
+function localKickEnv(ports?: InfraPorts): Record<string, string> {
+	const httpPort = ports?.twitchMockHttp ?? DEFAULT_TWITCH_MOCK_HTTP_PORT
+	const env: Record<string, string> = {}
+	if (isLocalOrMockUrl(process.env.KICK_API)) env.KICK_API = `http://localhost:${httpPort}`
+	if (isLocalOrMockUrl(process.env.KICK_OAUTH)) env.KICK_OAUTH = `http://localhost:${httpPort}`
+	return env
+}
+
 function localCorsOrigins(): string {
 	const origins = new Set(
 		(process.env.CORS_ORIGINS ?? '')
@@ -243,6 +251,7 @@ function serviceGroups(watch: boolean, skipWeb: boolean, ports?: InfraPorts): Se
 	const bun = watch ? ['bun', '--watch'] : ['bun']
 	const commonEnv = { NATS_URL: localNatsUrl(ports?.nats) }
 	const twitchEnv = localTwitchEnv(ports)
+	const kickEnv = localKickEnv(ports)
 	const twitchRpcAddr = process.env.DEV_TWITCH_EVENTSUB_ADDR || `localhost:${process.env.TWITCH_GRPC_PORT || '3010'}`
 	const kickRpcAddr = process.env.DEV_KICK_EVENTSUB_ADDR || `localhost:${process.env.KICK_GRPC_PORT || '3011'}`
 
@@ -255,6 +264,7 @@ function serviceGroups(watch: boolean, skipWeb: boolean, ports?: InfraPorts): Se
 				env: {
 					...commonEnv,
 					...twitchEnv,
+					...kickEnv,
 					POSTGRES_HOST: localPostgresHost(),
 					POSTGRES_PORT: String(ports?.postgres ?? localPostgresPort()),
 					CORS_ORIGINS: localCorsOrigins(),
@@ -277,7 +287,7 @@ function serviceGroups(watch: boolean, skipWeb: boolean, ports?: InfraPorts): Se
 				cwd: join(ROOT, 'apps/kick-eventsub'),
 				env: {
 					...commonEnv,
-					KICK_API: `http://localhost:${ports?.twitchMockHttp ?? DEFAULT_TWITCH_MOCK_HTTP_PORT}`,
+					...kickEnv,
 				},
 			}),
 		],
