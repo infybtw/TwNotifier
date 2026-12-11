@@ -62,7 +62,7 @@ function onlineCard(follow: Follow): HTMLElement {
           h("div", {
             class: "flex min-w-0 items-center gap-2.5",
             children: [
-              avatar(null, follow.displayName, 38),
+              avatar(follow.avatarUrl, follow.displayName, 38),
               h("div", {
                 class: "flex min-w-0 flex-col gap-1",
                 children: [

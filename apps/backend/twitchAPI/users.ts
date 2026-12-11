@@ -45,6 +45,39 @@ export async function getUserById(
   return null;
 }
 
+const HELIX_USERS_BATCH_SIZE = 100;
+
+export async function getUsersByIds(ids: number[]): Promise<TwitchUser[]> {
+  if (ids.length === 0) return [];
+  const unique = Array.from(new Set(ids));
+  const users: TwitchUser[] = [];
+
+  for (let i = 0; i < unique.length; i += HELIX_USERS_BATCH_SIZE) {
+    const chunk = unique.slice(i, i + HELIX_USERS_BATCH_SIZE);
+    const url = new URL(TWITCH_HELIX + "/helix/users");
+    for (const id of chunk) {
+      url.searchParams.append("id", String(id));
+    }
+
+    const res = await fetch(url, {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${APP_TOKEN}`,
+        "Client-Id": CLIENT_ID,
+      },
+    });
+
+    const data = await res.json();
+    if (res.status === 200 && Array.isArray(data.data)) {
+      users.push(...data.data);
+    } else {
+      log.warn("getUsersByIds failed", { status: res.status });
+    }
+  }
+
+  return users;
+}
+
 export interface TwitchStream {
   id: string;
   user_id: string;

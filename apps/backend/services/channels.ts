@@ -1,11 +1,29 @@
 import { getKickChannelByUsername } from "../kickAPI/users";
-import { getUserByLogin, getUserById } from "../twitchAPI/users";
+import { getUserByLogin, getUserById, getUsersByIds } from "../twitchAPI/users";
 import type { Platform } from "../database/schema";
 import { parseChannelInput } from "../utils/urlParser";
 import { ServiceError } from "./errors";
+import { liveKey, type LiveTarget } from "./online";
 import logger from "../logger";
 
 const log = logger.getSubLogger({ name: "services:channels" });
+
+const AVATAR_CACHE_TTL_MS = 60 * 60 * 1000;
+const avatarCache = new Map<string, { at: number; url: string | null }>();
+
+function readAvatarCache(key: string): string | null | undefined {
+  const entry = avatarCache.get(key);
+  if (!entry) return undefined;
+  if (Date.now() - entry.at > AVATAR_CACHE_TTL_MS) {
+    avatarCache.delete(key);
+    return undefined;
+  }
+  return entry.url;
+}
+
+function writeAvatarCache(platform: Platform, channelId: number, url: string | null): void {
+  avatarCache.set(liveKey(platform, channelId), { at: Date.now(), url });
+}
 
 export interface ResolvedChannel {
   platform: Platform;
@@ -92,6 +110,68 @@ export async function resolveChannelCandidates(input: string): Promise<ResolveRe
 }
 
 /**
+ * Batches best-effort avatar lookups across Twitch and Kick with a 1-hour
+ * in-memory cache. Never throws: provider failures yield null for affected
+ * channels without caching the failure.
+ */
+export async function getChannelAvatarUrls(
+  targets: LiveTarget[],
+): Promise<Record<string, string | null>> {
+  const result: Record<string, string | null> = {};
+  const pending: LiveTarget[] = [];
+
+  for (const target of targets) {
+    const key = liveKey(target.platform, target.channelId);
+    const cached = readAvatarCache(key);
+    if (cached !== undefined) {
+      result[key] = cached;
+    } else {
+      pending.push(target);
+    }
+  }
+
+  const twitchTargets = pending.filter((t) => t.platform === "twitch");
+  const kickTargets = pending.filter((t) => t.platform === "kick");
+
+  await Promise.all([
+    (async () => {
+      if (twitchTargets.length === 0) return;
+      try {
+        const users = await getUsersByIds(twitchTargets.map((t) => t.channelId));
+        const byId = new Map(users.map((u) => [Number(u.id), u.profile_image_url || null]));
+        for (const target of twitchTargets) {
+          const url = byId.get(target.channelId) ?? null;
+          result[liveKey(target.platform, target.channelId)] = url;
+          writeAvatarCache(target.platform, target.channelId, url);
+        }
+      } catch (error) {
+        log.warn("twitch batch avatar lookup failed", { error });
+        for (const target of twitchTargets) {
+          result[liveKey(target.platform, target.channelId)] = null;
+        }
+      }
+    })(),
+    (async () => {
+      if (kickTargets.length === 0) return;
+      await Promise.all(kickTargets.map(async (target) => {
+        const key = liveKey(target.platform, target.channelId);
+        try {
+          const response = await getKickChannelByUsername(target.login);
+          const url = response.data?.[0]?.banner_picture || null;
+          result[key] = url;
+          writeAvatarCache(target.platform, target.channelId, url);
+        } catch (error) {
+          log.warn("kick avatar lookup failed", { channelId: target.channelId, error });
+          result[key] = null;
+        }
+      }));
+    })(),
+  ]);
+
+  return result;
+}
+
+/**
  * Best-effort avatar lookup for an already-known channel. Never throws: a
  * provider hiccup simply yields no avatar.
  */
@@ -100,17 +180,9 @@ export async function getChannelAvatarUrl(
   channelId: number,
   login: string,
 ): Promise<string | null> {
-  try {
-    if (platform === "twitch") {
-      const user = await getUserById(channelId);
-      return user?.profile_image_url || null;
-    }
-    const response = await getKickChannelByUsername(login);
-    return response.data?.[0]?.banner_picture || null;
-  } catch (error) {
-    log.warn("avatar lookup failed", { platform, channelId, error });
-    return null;
-  }
+  const key = liveKey(platform, channelId);
+  const avatars = await getChannelAvatarUrls([{ platform, channelId, login }]);
+  return avatars[key] ?? null;
 }
 
 /**

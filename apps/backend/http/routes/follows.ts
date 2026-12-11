@@ -1,7 +1,7 @@
 import { Elysia, t } from "elysia";
 import { getFollowsWithChannelByUserId, getFollowsWithChannelPage } from "../../database/db";
 import type { Platform } from "../../database/schema";
-import { getChannelAvatarUrl, verifyChannelById } from "../../services/channels";
+import { getChannelAvatarUrl, getChannelAvatarUrls, verifyChannelById } from "../../services/channels";
 import { ServiceError } from "../../services/errors";
 import { addFollowForUser, getChannelForFollow, getFollowForUser, removeFollowForUser } from "../../services/follows";
 import { getLiveStatus, getLiveStatuses, liveKey } from "../../services/online";
@@ -41,20 +41,28 @@ export const followRoutes = new Elysia()
     });
 
     const pageRows = rows.slice(0, limit);
-    const lives = await getLiveStatuses(pageRows.map((row) => ({
+    const targets = pageRows.map((row) => ({
       platform: row.platform,
       channelId: row.channel_id,
       login: row.channel_login,
-    })));
-
-    const items: FollowDto[] = pageRows.map((row) => toFollowDto({
-      platform: row.platform,
-      channelId: row.channel_id,
-      login: row.channel_login,
-      displayName: row.channel_name,
-      followDate: row.created,
-      live: lives[liveKey(row.platform, row.channel_id)],
     }));
+    const [lives, avatars] = await Promise.all([
+      getLiveStatuses(targets),
+      getChannelAvatarUrls(targets),
+    ]);
+
+    const items: FollowDto[] = pageRows.map((row) => {
+      const key = liveKey(row.platform, row.channel_id);
+      return toFollowDto({
+        platform: row.platform,
+        channelId: row.channel_id,
+        login: row.channel_login,
+        displayName: row.channel_name,
+        avatarUrl: avatars[key] ?? null,
+        followDate: row.created,
+        live: lives[key],
+      });
+    });
 
     set.headers["cache-control"] = "no-store";
     return {
@@ -92,6 +100,7 @@ export const followRoutes = new Elysia()
         channelId: channel.channelId,
         login: channel.login,
         displayName: channel.displayName,
+        avatarUrl: channel.avatarUrl,
         followDate: follow.created,
         live,
       }),
@@ -189,16 +198,25 @@ export const followRoutes = new Elysia()
       login: row.channel_login,
     })));
 
-    const items = limited
-      .map((row) => toFollowDto({
+    const liveRows = limited.filter((row) => lives[liveKey(row.platform, row.channel_id)]?.state === "online");
+    const avatars = await getChannelAvatarUrls(liveRows.map((row) => ({
+      platform: row.platform,
+      channelId: row.channel_id,
+      login: row.channel_login,
+    })));
+
+    const items = liveRows.map((row) => {
+      const key = liveKey(row.platform, row.channel_id);
+      return toFollowDto({
         platform: row.platform,
         channelId: row.channel_id,
         login: row.channel_login,
         displayName: row.channel_name,
+        avatarUrl: avatars[key] ?? null,
         followDate: row.created,
-        live: lives[liveKey(row.platform, row.channel_id)],
-      }))
-      .filter((item) => item.online === "online");
+        live: lives[key],
+      });
+    });
 
     set.headers["cache-control"] = "no-store";
     return { items, checkedAt: new Date().toISOString() };

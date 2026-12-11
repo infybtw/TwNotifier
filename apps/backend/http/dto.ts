@@ -45,6 +45,8 @@ export interface FollowDto {
   login: string;
   displayName: string;
   url: string;
+  /** Channel profile picture, fetched best-effort from the provider. */
+  avatarUrl: string | null;
   followDate: string;
   capabilities: Capabilities;
   online: OnlineState;
@@ -56,6 +58,7 @@ export function toFollowDto(input: {
   channelId: number;
   login: string;
   displayName: string;
+  avatarUrl?: string | null;
   followDate: string;
   live?: LiveStatus;
 }): FollowDto {
@@ -65,6 +68,7 @@ export function toFollowDto(input: {
     login: input.login,
     displayName: input.displayName,
     url: channelUrl(input.platform, input.login),
+    avatarUrl: input.avatarUrl ?? null,
     followDate: input.followDate,
     capabilities: PLATFORM_CAPABILITIES[input.platform],
     online: input.live?.state ?? "unknown",

@@ -20,7 +20,7 @@ function followCard(follow: Follow): HTMLElement {
       h("span", {
         class: "flex min-w-0 items-center gap-3",
         children: [
-          avatar(null, follow.displayName, 42),
+          avatar(follow.avatarUrl, follow.displayName, 42),
           h("span", {
             class: "flex min-w-0 flex-col gap-1",
             children: [

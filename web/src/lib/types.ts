@@ -43,6 +43,7 @@ export interface Follow {
   login: string;
   displayName: string;
   url: string;
+  avatarUrl: string | null;
   followDate: string;
   capabilities: { titleChange: boolean; categoryChange: boolean };
   online: "online" | "offline" | "unknown";
