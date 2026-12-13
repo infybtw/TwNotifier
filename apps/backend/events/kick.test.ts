@@ -26,7 +26,10 @@ mock.module("../database/db", () => ({
   startKickStream: start,
   finishKickStream: finish,
 }));
-mock.module("../kickAPI/users", () => ({ getKickChannelByUsername: getChannel }));
+mock.module("../kickAPI/users", () => ({
+  getKickChannelByUsername: getChannel,
+  getKickUsersByIds: mock(async () => []),
+}));
 mock.module("../logger", () => ({ default: { getSubLogger: () => ({ info() {}, warn() {}, error() {} }) } }));
 
 const { handleKickEvent } = await import("./kick");

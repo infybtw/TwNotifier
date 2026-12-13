@@ -4,7 +4,8 @@ mock.module("../config", () => ({
   KICK_API: "https://api.kick.test",
   KICK_APP_TOKEN: "test-token",
 }));
-mock.module("./auth", () => ({ getKickAppToken: async () => {} }));
+const refreshTokenMock = mock(async () => {});
+mock.module("./auth", () => ({ getKickAppToken: refreshTokenMock }));
 mock.module("../logger", () => ({
   default: { getSubLogger: () => ({ info() {}, warn() {}, error() {} }) },
 }));
@@ -15,6 +16,7 @@ const users = (await import("./users" + "?test")) as typeof import("./users");
 const {
   fetchAvailableKickStreamPreview,
   getKickStreamPreviewUrl,
+  getKickUsersByIds,
   waitForKickStreamPreview,
 } = users;
 
@@ -31,6 +33,7 @@ function mockFetch(handler: (url: string, init?: RequestInit) => Response | Prom
 
 beforeEach(() => {
   globalThis.fetch = originalFetch;
+  refreshTokenMock.mockClear();
 });
 
 afterAll(() => {
@@ -134,4 +137,72 @@ test("fetchAvailableKickStreamPreview returns null when the stream is offline", 
   mockFetch(() => Response.json({ data: [{ stream: { is_live: false, thumbnail: THUMBNAIL } }] }));
 
   await expect(fetchAvailableKickStreamPreview("streamer")).resolves.toBeNull();
+});
+
+test("getKickUsersByIds deduplicates IDs and chunks requests by 50", async () => {
+  const urls: string[] = [];
+  mockFetch((url) => {
+    urls.push(url);
+    const parsed = new URL(url);
+    const ids = parsed.searchParams.getAll("id").map(Number);
+    return Response.json({
+      data: ids.map((id) => ({
+        user_id: id,
+        name: `user_${id}`,
+        profile_picture: `https://files.kick.test/${id}.webp`,
+      })),
+      message: "OK",
+    });
+  });
+
+  const input = [...Array.from({ length: 55 }, (_, i) => i + 1), 1, 2];
+  const result = await getKickUsersByIds(input, { retryDelayMs: 0 });
+
+  expect(urls).toHaveLength(2);
+  expect(new URL(urls[0]!).searchParams.getAll("id")).toHaveLength(50);
+  expect(new URL(urls[1]!).searchParams.getAll("id")).toHaveLength(5);
+  expect(result).toHaveLength(55);
+  expect(result[0]?.profile_picture).toBe("https://files.kick.test/1.webp");
+});
+
+test("getKickUsersByIds refreshes token and retries on 401", async () => {
+  let calls = 0;
+  mockFetch(() => {
+    calls += 1;
+    if (calls === 1) return new Response(null, { status: 401 });
+    return Response.json({
+      data: [{ user_id: 42, name: "infybtw", profile_picture: "https://files.kick.test/42.webp" }],
+      message: "OK",
+    });
+  });
+
+  const result = await getKickUsersByIds([42], { retryDelayMs: 0 });
+
+  expect(calls).toBe(2);
+  expect(refreshTokenMock).toHaveBeenCalledTimes(1);
+  expect(result).toEqual([
+    { user_id: 42, name: "infybtw", profile_picture: "https://files.kick.test/42.webp" },
+  ]);
+});
+
+test("getKickUsersByIds returns empty array on 404 without retrying", async () => {
+  let calls = 0;
+  mockFetch(() => {
+    calls += 1;
+    return Response.json({ data: [], message: "not found" }, { status: 404 });
+  });
+
+  await expect(getKickUsersByIds([999], { retryDelayMs: 0 })).resolves.toEqual([]);
+  expect(calls).toBe(1);
+});
+
+test("getKickUsersByIds throws after exhausting retries on server errors", async () => {
+  let calls = 0;
+  mockFetch(() => {
+    calls += 1;
+    return new Response("upstream error", { status: 502 });
+  });
+
+  await expect(getKickUsersByIds([42], { retryDelayMs: 0 })).rejects.toThrow("HTTP 502");
+  expect(calls).toBe(4);
 });

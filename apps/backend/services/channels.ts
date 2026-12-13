@@ -1,4 +1,4 @@
-import { getKickChannelByUsername } from "../kickAPI/users";
+import { getKickChannelByUsername, getKickUsersByIds } from "../kickAPI/users";
 import { getUserByLogin, getUserById, getUsersByIds } from "../twitchAPI/users";
 import type { Platform } from "../database/schema";
 import { parseChannelInput } from "../utils/urlParser";
@@ -61,13 +61,15 @@ async function resolveKick(login: string): Promise<ResolvedChannel | null> {
   const response = await getKickChannelByUsername(login);
   const channel = response.data?.[0];
   if (!channel) return null;
+  const channelId = Number(channel.broadcaster_user_id);
+  const normalizedLogin = channel.slug.toLowerCase();
+  const avatarUrl = await getChannelAvatarUrl("kick", channelId, normalizedLogin);
   return {
     platform: "kick",
-    channelId: Number(channel.broadcaster_user_id),
-    login: channel.slug.toLowerCase(),
+    channelId,
+    login: normalizedLogin,
     displayName: channel.slug,
-    // Kick exposes the channel owner's profile picture as `banner_picture`.
-    avatarUrl: channel.banner_picture || null,
+    avatarUrl,
   };
 }
 
@@ -153,18 +155,20 @@ export async function getChannelAvatarUrls(
     })(),
     (async () => {
       if (kickTargets.length === 0) return;
-      await Promise.all(kickTargets.map(async (target) => {
-        const key = liveKey(target.platform, target.channelId);
-        try {
-          const response = await getKickChannelByUsername(target.login);
-          const url = response.data?.[0]?.banner_picture || null;
-          result[key] = url;
+      try {
+        const users = await getKickUsersByIds(kickTargets.map((t) => t.channelId));
+        const byId = new Map(users.map((u) => [Number(u.user_id), u.profile_picture || null]));
+        for (const target of kickTargets) {
+          const url = byId.get(target.channelId) ?? null;
+          result[liveKey(target.platform, target.channelId)] = url;
           writeAvatarCache(target.platform, target.channelId, url);
-        } catch (error) {
-          log.warn("kick avatar lookup failed", { channelId: target.channelId, error });
-          result[key] = null;
         }
-      }));
+      } catch (error) {
+        log.warn("kick batch avatar lookup failed", { error });
+        for (const target of kickTargets) {
+          result[liveKey(target.platform, target.channelId)] = null;
+        }
+      }
     })(),
   ]);
 
@@ -238,11 +242,13 @@ export async function verifyChannelById(
   if (!channel || Number(channel.broadcaster_user_id) !== channelId) {
     throw new ServiceError("CHANNEL_NOT_FOUND", "Channel not found");
   }
+  const normalizedLogin = channel.slug.toLowerCase();
+  const avatarUrl = await getChannelAvatarUrl("kick", channelId, normalizedLogin);
   return {
     platform: "kick",
     channelId,
-    login: channel.slug.toLowerCase(),
+    login: normalizedLogin,
     displayName: channel.slug,
-    avatarUrl: channel.banner_picture || null,
+    avatarUrl,
   };
 }
