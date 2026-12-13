@@ -253,6 +253,86 @@ export function adminBroadcast(
   return api.postForm<{ sent: number; failed: number }>("/admin/broadcast", form);
 }
 
+export type InfraJobTarget = "eventsub" | "webhook";
+export type InfraJobAction = "reload" | "disconnect" | "cleanup";
+export type InfraJobStatus = "running" | "completed" | "failed";
+export type InfraJobPhase =
+  | "loading"
+  | "deleting"
+  | "waiting"
+  | "subscribing_online"
+  | "subscribing_offline"
+  | "subscribing_updates"
+  | "subscribing_shard"
+  | "subscribing_kick"
+  | "verifying";
+
+export interface InfraJobPhaseProgress {
+  phase: InfraJobPhase;
+  current: number;
+  total: number;
+  status: "running" | "completed";
+  errors: number;
+  rateLimits: number;
+}
+
+export interface InfraJobRateLimit {
+  phase: InfraJobPhase;
+  item: string;
+  status: number;
+  message: string;
+  attempt: number;
+  maxAttempts: number;
+  retryAfterMs: number;
+  until: string;
+}
+
+export interface InfraJobIssue {
+  id: number;
+  kind: "error" | "rate_limit";
+  phase: InfraJobPhase;
+  item: string;
+  status: number;
+  message: string;
+  at: string;
+}
+
+export interface InfraJobResult {
+  before?: number;
+  after?: number;
+  deleted?: number;
+  total?: number;
+  removed?: number;
+  remaining?: number;
+}
+
+export interface InfraJobSnapshot {
+  id: string;
+  target: InfraJobTarget;
+  action: InfraJobAction;
+  status: InfraJobStatus;
+  startedAt: string;
+  finishedAt: string | null;
+  phase: InfraJobPhase;
+  current: number;
+  total: number;
+  phases: InfraJobPhaseProgress[];
+  errorCount: number;
+  rateLimitCount: number;
+  activeRateLimit: InfraJobRateLimit | null;
+  issues: InfraJobIssue[];
+  result: InfraJobResult | null;
+  fatalError: string | null;
+}
+
+export function adminInfraJobs(): Promise<{ eventsub: InfraJobSnapshot | null; webhook: InfraJobSnapshot | null }> {
+  return api.get<{ eventsub: InfraJobSnapshot | null; webhook: InfraJobSnapshot | null }>("/admin/infra/jobs");
+}
+
+export function adminInfraJob(id: string): Promise<InfraJobSnapshot> {
+  return api.get<InfraJobSnapshot>(`/admin/infra/jobs/${encodeURIComponent(id)}`);
+}
+
 export function adminEventSubStatus(): Promise<EventSubStatus> {
   return api.get<EventSubStatus>("/admin/eventsub");
 }
@@ -261,32 +341,32 @@ export function adminEventSubReconnects(): Promise<{ items: EventSubReconnect[] 
   return api.get<{ items: EventSubReconnect[] }>("/admin/eventsub/reconnects");
 }
 
-export function adminEventSubReload(): Promise<{ before: number; after: number }> {
-  return api.post<{ before: number; after: number }>("/admin/eventsub/reload");
+export function adminEventSubReload(): Promise<InfraJobSnapshot> {
+  return api.post<InfraJobSnapshot>("/admin/eventsub/reload");
 }
 
-export function adminEventSubDisconnect(): Promise<{ deleted: number }> {
-  return api.post<{ deleted: number }>("/admin/eventsub/disconnect");
+export function adminEventSubDisconnect(): Promise<InfraJobSnapshot> {
+  return api.post<InfraJobSnapshot>("/admin/eventsub/disconnect");
 }
 
-export function adminEventSubCleanup(): Promise<{ total: number; removed: number; remaining: number }> {
-  return api.post<{ total: number; removed: number; remaining: number }>("/admin/eventsub/cleanup");
+export function adminEventSubCleanup(): Promise<InfraJobSnapshot> {
+  return api.post<InfraJobSnapshot>("/admin/eventsub/cleanup");
 }
 
 export function adminWebhookStatus(): Promise<KickWebhookStatus> {
   return api.get<KickWebhookStatus>("/admin/webhook");
 }
 
-export function adminWebhookReload(): Promise<{ before: number; after: number }> {
-  return api.post<{ before: number; after: number }>("/admin/webhook/reload");
+export function adminWebhookReload(): Promise<InfraJobSnapshot> {
+  return api.post<InfraJobSnapshot>("/admin/webhook/reload");
 }
 
-export function adminWebhookDisconnect(): Promise<{ deleted: number }> {
-  return api.post<{ deleted: number }>("/admin/webhook/disconnect");
+export function adminWebhookDisconnect(): Promise<InfraJobSnapshot> {
+  return api.post<InfraJobSnapshot>("/admin/webhook/disconnect");
 }
 
-export function adminWebhookCleanup(): Promise<{ total: number; removed: number; remaining: number }> {
-  return api.post<{ total: number; removed: number; remaining: number }>("/admin/webhook/cleanup");
+export function adminWebhookCleanup(): Promise<InfraJobSnapshot> {
+  return api.post<InfraJobSnapshot>("/admin/webhook/cleanup");
 }
 
 export function adminSaveTimezone(offset: number): Promise<{ utcOffset: number }> {

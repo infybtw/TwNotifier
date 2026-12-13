@@ -21,18 +21,25 @@ message ListSubscriptionsResponse {
 
 message AddSubscriptionRequest {
   int64 channel_id = 1;
+  bool no_retry = 2;
 }
 
 message AddSubscriptionResponse {
   int32 status = 1;
+  string error = 2;
+  int32 retry_after_ms = 3;
 }
 
 message DeleteSubscriptionsRequest {
   repeated string ids = 1;
+  bool no_retry = 2;
 }
 
 message DeleteSubscriptionsResponse {
   int32 deleted = 1;
+  int32 status = 2;
+  string error = 3;
+  int32 retry_after_ms = 4;
 }
 
 message ReconcileSubscriptionsRequest {

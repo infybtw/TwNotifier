@@ -22,6 +22,8 @@ html[data-theme="dark"] {
   --tg-nav-bg: rgba(26, 26, 30, 0.9);
   --tg-destructive: #f87171;
   --tg-destructive-bg: rgba(248, 113, 113, 0.14);
+  --tg-warning: #fbbf24;
+  --tg-warning-bg: rgba(251, 191, 36, 0.14);
   --tg-border: rgba(255, 255, 255, 0.065);
   --tg-divider: rgba(255, 255, 255, 0.065);
   --tg-shadow: 0 2px 14px rgba(0, 0, 0, 0.25);
@@ -58,6 +60,8 @@ html[data-theme="light"] {
   --tg-nav-bg: rgba(255, 255, 255, 0.88);
   --tg-destructive: #dc2626;
   --tg-destructive-bg: #fef2f2;
+  --tg-warning: #b45309;
+  --tg-warning-bg: #fffbeb;
   --tg-border: rgba(24, 24, 27, 0.065);
   --tg-divider: rgba(24, 24, 27, 0.07);
   --tg-shadow: 0 2px 14px rgba(17, 17, 19, 0.045);
@@ -327,7 +331,7 @@ body {
   padding-inline: 0.375rem;
 }
 
-/* Indeterminate progress bar for long-running admin actions. */
+/* Indeterminate and determinate progress bars for long-running admin actions. */
 .tg-progress {
   position: relative;
   background-color: var(--tg-secondary-bg);
@@ -344,6 +348,33 @@ body {
   background: linear-gradient(90deg, transparent, var(--tg-button), transparent);
   animation: tg-progress-slide 1.2s ease-in-out infinite;
 }
+
+.tg-progress-track {
+  position: relative;
+  background-color: var(--tg-secondary-bg);
+  border: 1px solid var(--tg-border);
+}
+
+.tg-progress-fill {
+  height: 100%;
+  border-radius: 9999px;
+  background-color: var(--tg-button);
+  transition: width 220ms ease;
+}
+
+.tg-warning-box {
+  background-color: var(--tg-warning-bg);
+  color: var(--tg-warning);
+  border: 1px solid rgba(251, 191, 36, 0.25);
+}
+
+.tg-error-box {
+  background-color: var(--tg-destructive-bg);
+  color: var(--tg-destructive);
+  border: 1px solid rgba(248, 113, 113, 0.25);
+}
+
+.tg-warning { color: var(--tg-warning); }
 
 @keyframes tg-progress-slide {
   0% { transform: translateX(-100%); }

@@ -21,16 +21,11 @@ import {
 import { toChatDelivery } from "../../services/types";
 import type { Platform } from "../../database/schema";
 import {
-  cleanupEventSub,
-  cleanupKickWebhook,
   createAdminKey,
-  disconnectEventSub,
-  disconnectKickWebhook,
   getEventSubStatus,
   getKickWebhookStatus,
-  reloadEventSub,
-  reloadKickWebhook,
 } from "../../services/admin";
+import { infraJobs } from "../../services/infraJobs";
 import { ServiceError } from "../../services/errors";
 import { sendBroadcastMessage } from "../../bot/bot_sender";
 import { authPlugin, requireAdmin } from "../auth/middleware";
@@ -382,26 +377,38 @@ export const adminRoutes = new Elysia({ prefix: "/admin" })
       })),
     };
   })
+  .get("/infra/jobs", async ({ auth, set }) => {
+    await requireAdmin(auth);
+    set.headers["cache-control"] = "no-store";
+    return infraJobs.getActiveJobs();
+  })
+  .get("/infra/jobs/:id", async ({ auth, params, set }) => {
+    await requireAdmin(auth);
+    const job = infraJobs.getJob(params.id);
+    if (!job) throw new ServiceError("NOT_FOUND", "Job not found");
+    set.headers["cache-control"] = "no-store";
+    return job;
+  })
   .post("/eventsub/reload", async ({ auth, request, set }) => {
     rateLimit(request);
     const session = await requireAdmin(auth);
-    const result = await reloadEventSub(session.userId);
+    const job = infraJobs.startJob("eventsub", "reload", session.userId);
     set.headers["cache-control"] = "no-store";
-    return result;
+    return job;
   })
   .post("/eventsub/disconnect", async ({ auth, request, set }) => {
     rateLimit(request);
     const session = await requireAdmin(auth);
-    const result = await disconnectEventSub(session.userId);
+    const job = infraJobs.startJob("eventsub", "disconnect", session.userId);
     set.headers["cache-control"] = "no-store";
-    return result;
+    return job;
   })
   .post("/eventsub/cleanup", async ({ auth, request, set }) => {
     rateLimit(request);
     const session = await requireAdmin(auth);
-    const result = await cleanupEventSub(session.userId);
+    const job = infraJobs.startJob("eventsub", "cleanup", session.userId);
     set.headers["cache-control"] = "no-store";
-    return result;
+    return job;
   })
   .get("/webhook", async ({ auth, set }) => {
     await requireAdmin(auth);
@@ -411,23 +418,23 @@ export const adminRoutes = new Elysia({ prefix: "/admin" })
   .post("/webhook/reload", async ({ auth, request, set }) => {
     rateLimit(request);
     const session = await requireAdmin(auth);
-    const result = await reloadKickWebhook(session.userId);
+    const job = infraJobs.startJob("webhook", "reload", session.userId);
     set.headers["cache-control"] = "no-store";
-    return result;
+    return job;
   })
   .post("/webhook/disconnect", async ({ auth, request, set }) => {
     rateLimit(request);
     const session = await requireAdmin(auth);
-    const result = await disconnectKickWebhook(session.userId);
+    const job = infraJobs.startJob("webhook", "disconnect", session.userId);
     set.headers["cache-control"] = "no-store";
-    return result;
+    return job;
   })
   .post("/webhook/cleanup", async ({ auth, request, set }) => {
     rateLimit(request);
     const session = await requireAdmin(auth);
-    const result = await cleanupKickWebhook(session.userId);
+    const job = infraJobs.startJob("webhook", "cleanup", session.userId);
     set.headers["cache-control"] = "no-store";
-    return result;
+    return job;
   })
   .get("/settings", async ({ auth, set }) => {
     const session = await requireAdmin(auth);

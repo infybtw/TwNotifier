@@ -5,6 +5,31 @@ import { getKickAppToken } from "./auth";
 
 const log = logger.getSubLogger({ name: "kick-eventsub:subscriptions" });
 
+export interface SubscriptionActionOptions {
+  noRetry?: boolean;
+}
+
+export interface SubscriptionActionResult {
+  status: number;
+  error?: string;
+  retryAfterMs?: number;
+}
+
+const DEFAULT_RATE_LIMIT_DELAY_MS = 10_000;
+const MIN_RATE_LIMIT_DELAY_MS = 1_000;
+const MAX_RATE_LIMIT_DELAY_MS = 60_000;
+
+function parseRetryAfterMs(res: Response, fallbackMs = DEFAULT_RATE_LIMIT_DELAY_MS): number {
+  const retryAfter = res.headers.get("retry-after");
+  if (retryAfter) {
+    const seconds = Number(retryAfter);
+    if (Number.isFinite(seconds) && seconds > 0) {
+      return Math.min(MAX_RATE_LIMIT_DELAY_MS, Math.max(MIN_RATE_LIMIT_DELAY_MS, Math.round(seconds * 1_000)));
+    }
+  }
+  return fallbackMs;
+}
+
 interface KickGetSubscriptionsResponse {
   data: KickSubscriptionData[],
   message: string
@@ -22,49 +47,69 @@ export interface KickSubscriptionData {
 }
 
 
-export async function subscribeToKickChannelOnline(broadcasterId: number): Promise<number> {
+export async function subscribeToKickChannelOnlineDetailed(
+  broadcasterId: number,
+  options: SubscriptionActionOptions = {},
+): Promise<SubscriptionActionResult> {
   // Раздельные запросы: конфликт уже существующей status-подписки не должен
   // мешать созданию metadata-подписки.
   for (const event of ["livestream.status.updated", "livestream.metadata.updated"]) {
-    if (await subscribeToKickEvent(broadcasterId, event) !== 202) return -1;
+    const result = await subscribeToKickEventDetailed(broadcasterId, event, options);
+    if (result.status !== 202) return result;
   }
-  return 202;
+  return { status: 202 };
 }
 
-async function subscribeToKickEvent(broadcasterId: number, event: string): Promise<number> {
+export async function subscribeToKickChannelOnline(broadcasterId: number): Promise<number> {
+  const result = await subscribeToKickChannelOnlineDetailed(broadcasterId);
+  return result.status === 202 ? 202 : -1;
+}
 
-  const res = await fetch(`${KICK_API}/public/v1/events/subscriptions`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${KICK_APP_TOKEN}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      broadcaster_user_id: broadcasterId,
-      events: [
-        {
-          name: event,
-          version: 1
-        },
-      ],
-      method: "webhook"
-    }),
-  });
+async function subscribeToKickEventDetailed(
+  broadcasterId: number,
+  event: string,
+  options: SubscriptionActionOptions = {},
+  authRetried = false,
+): Promise<SubscriptionActionResult> {
+  let res: Response;
+  try {
+    res = await fetch(`${KICK_API}/public/v1/events/subscriptions`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${KICK_APP_TOKEN}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        broadcaster_user_id: broadcasterId,
+        events: [
+          {
+            name: event,
+            version: 1,
+          },
+        ],
+        method: "webhook",
+      }),
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    log.error("subscription network error", { event, broadcaster_id: broadcasterId, error_message: message });
+    return { status: 0, error: message };
+  }
 
-  const data = await res.json();
-
+  const data = await res.json().catch(() => ({} as Record<string, any>));
 
   if (res.status === 200 || res.status === 201 || res.status === 409) {
-    if (res.status !== 409 && (!data.data?.length || data.data.some((sub: { error?: string }) => sub.error))) {
+    if (res.status !== 409 && (!data?.data?.length || data.data.some((sub: { error?: string }) => sub.error))) {
       // Kick can report an existing subscription as a per-event error in a
       // successful response. Confirm it exists rather than swallowing errors.
       const existing = await getKickSubscriptions();
       if (!existing.some((sub) => Number(sub.broadcaster_user_id) === broadcasterId && sub.event === event && sub.version === 1)) {
+        const eventError = data?.data?.find((sub: { error?: string }) => sub.error)?.error || data?.message || "Subscription event error";
         log.error("subscription event error", { event, broadcaster_id: broadcasterId, data });
-        return -1;
+        return { status: -1, error: String(eventError) };
       }
     }
-    const created = data.data?.[0];
+    const created = data?.data?.[0];
     log.info(res.status === 409 ? "subscription already exists" : "subscription created", {
       event,
       broadcaster_id: broadcasterId,
@@ -73,26 +118,51 @@ async function subscribeToKickEvent(broadcasterId: number, event: string): Promi
       version: created?.version,
       http_status: res.status,
     });
-    return 202;
-  } else if (res.status === 429) {
-    log.warn("eventsub error: rate limit", {
-      broadcaster_id: broadcasterId,
-    })
-    await sleep(10000)
-    return subscribeToKickEvent(broadcasterId, event)
-  } else if (res.status === 401) {
-    await getKickAppToken();
-    log.warn("eventsub error: unauthorized", {
-      broadcaster_id: broadcasterId,
-    } )
-    await sleep(10000);
-    return subscribeToKickEvent(broadcasterId, event)
-  } else {
-    log.error("subscription error", {
-      broadcaster_id: broadcasterId,
-    });
-    return -1;
+    return { status: 202 };
   }
+  if (res.status === 429) {
+    const retryAfterMs = parseRetryAfterMs(res);
+    const errorMessage = data?.message || "Rate limit exceeded";
+    log.warn("eventsub error: rate limit", {
+      event,
+      broadcaster_id: broadcasterId,
+      retry_after_ms: retryAfterMs,
+      error_message: errorMessage,
+    });
+    if (options.noRetry) {
+      return { status: 429, error: errorMessage, retryAfterMs };
+    }
+    await sleep(retryAfterMs);
+    return subscribeToKickEventDetailed(broadcasterId, event, options, authRetried);
+  }
+  if (res.status === 401) {
+    const errorMessage = data?.message || "Unauthorized";
+    log.warn("eventsub error: unauthorized", {
+      event,
+      broadcaster_id: broadcasterId,
+      error_message: errorMessage,
+    });
+    if (!authRetried) {
+      await getKickAppToken();
+      if (!options.noRetry) await sleep(DEFAULT_RATE_LIMIT_DELAY_MS);
+      return subscribeToKickEventDetailed(broadcasterId, event, options, true);
+    }
+    return { status: 401, error: errorMessage };
+  }
+
+  const errorMessage = data?.message || `HTTP ${res.status}`;
+  log.error("subscription error", {
+    event,
+    broadcaster_id: broadcasterId,
+    http_status: res.status,
+    error_message: errorMessage,
+  });
+  return { status: res.status || -1, error: errorMessage };
+}
+
+async function subscribeToKickEvent(broadcasterId: number, event: string): Promise<number> {
+  const result = await subscribeToKickEventDetailed(broadcasterId, event);
+  return result.status === 202 ? 202 : -1;
 }
 
 /** Upgrade existing active subscriptions without recreating or enabling disconnected ones. */
@@ -183,6 +253,56 @@ export async function subscribeToKickChannelsOnline(channelIds: number[], onProg
       onProgress({ current: i + 1, total: channelIds.length, phase: "Subscribing online" });
     }
   }
+}
+
+export async function deleteKickSubscriptionByIdDetailed(
+  id: string,
+  options: SubscriptionActionOptions = {},
+  authRetried = false,
+): Promise<SubscriptionActionResult> {
+  if (!options.noRetry) {
+    await deleteKickSubscription({ id, event: "unknown", broadcaster_user_id: 0 } as KickSubscriptionData);
+    return { status: 204 };
+  }
+
+  const url = new URL(`${KICK_API}/public/v1/events/subscriptions`);
+  url.searchParams.set("id", id);
+
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method: "DELETE",
+      headers: {
+        Authorization: `Bearer ${KICK_APP_TOKEN}`,
+      },
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    log.warn("delete subscription network error", { subscription_id: id, error_message: message });
+    return { status: 0, error: message };
+  }
+
+  if (res.status === 204 || res.status === 404) {
+    log.info("sub deleted", { subscription_id: id, status: res.status });
+    return { status: res.status };
+  }
+
+  const data = await res.json().catch(() => ({} as Record<string, any>));
+  if (res.status === 429) {
+    const retryAfterMs = parseRetryAfterMs(res);
+    const errorMessage = data?.message || "Rate limit exceeded";
+    log.warn("delete subscription rate limit", { subscription_id: id, retry_after_ms: retryAfterMs, error_message: errorMessage });
+    return { status: 429, error: errorMessage, retryAfterMs };
+  }
+  if (res.status === 401 && !authRetried) {
+    log.warn("delete subscription unauthorized, refreshing token", { subscription_id: id });
+    await getKickAppToken();
+    return deleteKickSubscriptionByIdDetailed(id, options, true);
+  }
+
+  const errorMessage = data?.message || `HTTP ${res.status}`;
+  log.warn("delete subscription error", { subscription_id: id, status: res.status, error_message: errorMessage });
+  return { status: res.status || -1, error: errorMessage };
 }
 
 export async function deleteKickSubscriptionById(id: string): Promise<void> {
