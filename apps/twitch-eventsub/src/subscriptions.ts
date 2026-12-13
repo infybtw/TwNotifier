@@ -18,6 +18,41 @@ const log = logger.getSubLogger({ name: "twitchAPI:subscriptions" });
 
 export type ProgressCallback = (progress: { current: number; total: number; phase: string }) => void;
 
+export interface SubscriptionActionOptions {
+  noRetry?: boolean;
+}
+
+export interface SubscriptionActionResult {
+  status: number;
+  error?: string;
+  retryAfterMs?: number;
+}
+
+const DEFAULT_RATE_LIMIT_DELAY_MS = 10_000;
+const MIN_RATE_LIMIT_DELAY_MS = 1_000;
+const MAX_RATE_LIMIT_DELAY_MS = 60_000;
+
+function parseRetryAfterMs(res: Response, fallbackMs = DEFAULT_RATE_LIMIT_DELAY_MS): number {
+  const retryAfter = res.headers.get("retry-after");
+  if (retryAfter) {
+    const seconds = Number(retryAfter);
+    if (Number.isFinite(seconds) && seconds > 0) {
+      return Math.min(MAX_RATE_LIMIT_DELAY_MS, Math.max(MIN_RATE_LIMIT_DELAY_MS, Math.round(seconds * 1_000)));
+    }
+  }
+  const reset = res.headers.get("ratelimit-reset");
+  if (reset) {
+    const resetSeconds = Number(reset);
+    if (Number.isFinite(resetSeconds) && resetSeconds > 0) {
+      const waitMs = Math.round(resetSeconds * 1_000 - Date.now() + 500);
+      if (waitMs > 0) {
+        return Math.min(MAX_RATE_LIMIT_DELAY_MS, Math.max(MIN_RATE_LIMIT_DELAY_MS, waitMs));
+      }
+    }
+  }
+  return fallbackMs;
+}
+
 function getTransport() {
   if (TWITCH_EVENT_TRANSPORT === "webhook") {
     return {
@@ -32,188 +67,130 @@ function getTransport() {
   };
 }
 
-export async function subscribeToChannelOnline(broadcasterId: number, broadcaster_name: string): Promise<number> {
+export async function subscribeByTypeDetailed(
+  type: "stream.online" | "stream.offline" | "channel.update",
+  broadcasterId: number,
+  broadcasterName: string,
+  options: SubscriptionActionOptions = {},
+  authRetried = false,
+): Promise<SubscriptionActionResult> {
   const subscription = {
-    type: "stream.online",
-    version: "1",
+    type,
+    version: type === "channel.update" ? "2" : "1",
     condition: {
       broadcaster_user_id: String(broadcasterId),
     },
   };
 
-  const res = await fetch(TWITCH_HELIX + "/helix/eventsub/subscriptions", {
-    method: "POST",
-    headers: {
-      "Client-ID": CLIENT_ID,
-      Authorization: `Bearer ${APP_TOKEN}`, // <- App токен! <--
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      ...subscription,
-      transport: getTransport(),
-    }),
-  });
+  let res: Response;
+  try {
+    res = await fetch(TWITCH_HELIX + "/helix/eventsub/subscriptions", {
+      method: "POST",
+      headers: {
+        "Client-ID": CLIENT_ID,
+        Authorization: `Bearer ${APP_TOKEN}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        ...subscription,
+        transport: getTransport(),
+      }),
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    log.error("subscription network error", {
+      type: subscription.type,
+      broadcaster_id: broadcasterId,
+      broadcaster_name: broadcasterName,
+      transport: TWITCH_EVENT_TRANSPORT,
+      error_message: message,
+    });
+    return { status: 0, error: message };
+  }
 
-  const data = await res.json();
-  const created = data.data?.[0];
+  const data = await res.json().catch(() => ({} as Record<string, any>));
+  const created = data?.data?.[0];
 
   if (res.status === 202) {
     log.info("subscription created", {
       type: subscription.type,
       broadcaster_id: broadcasterId,
-      broadcaster_name: broadcaster_name,
+      broadcaster_name: broadcasterName,
       transport: TWITCH_EVENT_TRANSPORT,
       subscription_id: created?.id,
       subscription_status: created?.status,
       version: created?.version,
     });
-    return 202;
-  } else if (data.status === 409) {
+    return { status: 202 };
+  }
+  if (res.status === 409 || data?.status === 409) {
     log.info("subscription already exists", {
       type: subscription.type,
       broadcaster_id: broadcasterId,
-      broadcaster_name: broadcaster_name,
+      broadcaster_name: broadcasterName,
       transport: TWITCH_EVENT_TRANSPORT,
     });
-    return 409;
-  } else if (res.status === 429) {
+    return { status: 409 };
+  }
+  if (res.status === 429) {
+    const retryAfterMs = parseRetryAfterMs(res);
+    const errorMessage = data?.message || "Rate limit exceeded";
     log.warn("eventsub error: rate limit", {
       type: subscription.type,
       broadcaster_id: broadcasterId,
-      broadcaster_name: broadcaster_name,
+      broadcaster_name: broadcasterName,
       transport: TWITCH_EVENT_TRANSPORT,
-      error_message: data.message,
-    })
-    await sleep(10000)
-    return subscribeToChannelOnline(broadcasterId, broadcaster_name)
-  } else if (res.status === 401) {
-    await getAppToken();
+      retry_after_ms: retryAfterMs,
+      error_message: errorMessage,
+    });
+    if (options.noRetry) {
+      return { status: 429, error: errorMessage, retryAfterMs };
+    }
+    await sleep(retryAfterMs);
+    return subscribeByTypeDetailed(type, broadcasterId, broadcasterName, options, authRetried);
+  }
+  if (res.status === 401) {
+    const errorMessage = data?.message || "Unauthorized";
     log.warn("eventsub error: unauthorized", {
       type: subscription.type,
       broadcaster_id: broadcasterId,
-      broadcaster_name: broadcaster_name,
+      broadcaster_name: broadcasterName,
       transport: TWITCH_EVENT_TRANSPORT,
-      error_message: data.message,
-    } )
-    await sleep(10000);
-    return subscribeToChannelOnline(broadcasterId, broadcaster_name)
-  } else {
-    log.error("subscription error", {
-      type: subscription.type,
-      broadcaster_id: broadcasterId,
-      broadcaster_name: broadcaster_name,
-      transport: TWITCH_EVENT_TRANSPORT,
-      error_message: data.message,
+      error_message: errorMessage,
     });
-    return -1;
+    if (!authRetried) {
+      await getAppToken();
+      if (!options.noRetry) await sleep(DEFAULT_RATE_LIMIT_DELAY_MS);
+      return subscribeByTypeDetailed(type, broadcasterId, broadcasterName, options, true);
+    }
+    return { status: 401, error: errorMessage };
   }
+
+  const errorMessage = data?.message || `HTTP ${res.status}`;
+  log.error("subscription error", {
+    type: subscription.type,
+    broadcaster_id: broadcasterId,
+    broadcaster_name: broadcasterName,
+    transport: TWITCH_EVENT_TRANSPORT,
+    http_status: res.status,
+    error_message: errorMessage,
+  });
+  return { status: res.status || -1, error: errorMessage };
+}
+
+export async function subscribeToChannelOnline(broadcasterId: number, broadcaster_name: string): Promise<number> {
+  const result = await subscribeByTypeDetailed("stream.online", broadcasterId, broadcaster_name);
+  return result.status === 202 || result.status === 409 ? result.status : -1;
 }
 
 export async function subscribeToChannelOffline(broadcasterId: number, broadcaster_name: string): Promise<number> {
-  const subscription = {
-    type: "stream.offline",
-    version: "1",
-    condition: {
-      broadcaster_user_id: String(broadcasterId),
-    },
-  };
-
-  const res = await fetch(TWITCH_HELIX + "/helix/eventsub/subscriptions", {
-    method: "POST",
-    headers: {
-      "Client-ID": CLIENT_ID,
-      Authorization: `Bearer ${APP_TOKEN}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      ...subscription,
-      transport: getTransport(),
-    }),
-  });
-
-  const data = await res.json();
-  const created = data.data?.[0];
-  if (res.status === 202) {
-    log.info("subscription created", {
-      type: subscription.type,
-      broadcaster_id: broadcasterId,
-      broadcaster_name: broadcaster_name,
-      transport: TWITCH_EVENT_TRANSPORT,
-      subscription_id: created?.id,
-      subscription_status: created?.status,
-      version: created?.version,
-    });
-    return 202;
-  } else if (data.status === 409) {
-    log.info("subscription already exists", {
-      type: subscription.type,
-      broadcaster_id: broadcasterId,
-      broadcaster_name: broadcaster_name,
-      transport: TWITCH_EVENT_TRANSPORT,
-    });
-    return 409;
-  } else if (res.status === 429) {
-    log.warn("eventsub error: rate limit", {
-      type: subscription.type,
-      broadcaster_id: broadcasterId,
-      broadcaster_name: broadcaster_name,
-      transport: TWITCH_EVENT_TRANSPORT,
-      error_message: data.message,
-    })
-    await sleep(10000)
-    return subscribeToChannelOffline(broadcasterId, broadcaster_name)
-  } else if (res.status === 401) {
-    await getAppToken();
-    log.warn("eventsub error: unauthorized", {
-      type: subscription.type,
-      broadcaster_id: broadcasterId,
-      broadcaster_name: broadcaster_name,
-      transport: TWITCH_EVENT_TRANSPORT,
-      error_message: data.message,
-    } )
-    await sleep(10000);
-    return subscribeToChannelOffline(broadcasterId, broadcaster_name)
-  } else {
-    log.error("subscription error", {
-      type: subscription.type,
-      broadcaster_id: broadcasterId,
-      broadcaster_name: broadcaster_name,
-      transport: TWITCH_EVENT_TRANSPORT,
-      error_message: data.message,
-    });
-    return -1;
-  }
+  const result = await subscribeByTypeDetailed("stream.offline", broadcasterId, broadcaster_name);
+  return result.status === 202 || result.status === 409 ? result.status : -1;
 }
 
 export async function subscribeToChannelUpdate(broadcasterId: number, broadcaster_name: string): Promise<number> {
-  const subscription = {
-    type: "channel.update",
-    version: "2",
-    condition: { broadcaster_user_id: String(broadcasterId) },
-  };
-  const res = await fetch(TWITCH_HELIX + "/helix/eventsub/subscriptions", {
-    method: "POST",
-    headers: { "Client-ID": CLIENT_ID, Authorization: `Bearer ${APP_TOKEN}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ ...subscription, transport: getTransport() }),
-  });
-  const data = await res.json();
-  const created = data.data?.[0];
-  if (res.status === 202 || data.status === 409) {
-    log.info(res.status === 202 ? "subscription created" : "subscription already exists", {
-      type: subscription.type,
-      broadcaster_id: broadcasterId,
-      broadcaster_name,
-      transport: TWITCH_EVENT_TRANSPORT,
-      subscription_id: created?.id,
-      subscription_status: created?.status,
-      version: created?.version,
-    });
-    return res.status === 202 ? 202 : 409;
-  }
-  log.error("subscription error", {
-    type: subscription.type, broadcaster_id: broadcasterId, broadcaster_name, transport: TWITCH_EVENT_TRANSPORT, error_message: data.message,
-  });
-  return -1;
+  const result = await subscribeByTypeDetailed("channel.update", broadcasterId, broadcaster_name);
+  return result.status === 202 || result.status === 409 ? result.status : -1;
 }
 
 export interface ChannelRef {
@@ -285,24 +262,39 @@ export async function ensureEventSubTransport(channels: ChannelRef[]): Promise<{
  * Subscribes to `conduit.shard.disabled` so a shard Twitch disabled after a
  * dropped WebSocket session is noticed and can be rebound.
  */
-export async function subscribeToShardDisabled(conduitId: string = CONDUIT_ID, retry = true): Promise<number> {
-  const res = await fetch(TWITCH_HELIX + "/helix/eventsub/subscriptions", {
-    method: "POST",
-    headers: {
-      "Client-ID": CLIENT_ID,
-      Authorization: `Bearer ${APP_TOKEN}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
+export async function subscribeToShardDisabledDetailed(
+  conduitId: string = CONDUIT_ID,
+  options: SubscriptionActionOptions = {},
+  authRetried = false,
+): Promise<SubscriptionActionResult> {
+  let res: Response;
+  try {
+    res = await fetch(TWITCH_HELIX + "/helix/eventsub/subscriptions", {
+      method: "POST",
+      headers: {
+        "Client-ID": CLIENT_ID,
+        Authorization: `Bearer ${APP_TOKEN}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        type: "conduit.shard.disabled",
+        version: "1",
+        condition: { client_id: CLIENT_ID, conduit_id: conduitId },
+        transport: getTransport(),
+      }),
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    log.error("subscription network error", {
       type: "conduit.shard.disabled",
-      version: "1",
-      condition: { client_id: CLIENT_ID, conduit_id: conduitId },
-      transport: getTransport(),
-    }),
-  });
+      transport: TWITCH_EVENT_TRANSPORT,
+      error_message: message,
+    });
+    return { status: 0, error: message };
+  }
 
-  const data = await res.json().catch(() => ({}));
-  const created = data.data?.[0];
+  const data = await res.json().catch(() => ({} as Record<string, any>));
+  const created = data?.data?.[0];
   if (res.status === 202) {
     log.info("subscription created", {
       type: "conduit.shard.disabled",
@@ -312,23 +304,45 @@ export async function subscribeToShardDisabled(conduitId: string = CONDUIT_ID, r
       subscription_status: created?.status,
       version: created?.version,
     });
-    return 202;
+    return { status: 202 };
   }
   if (data?.status === 409 || res.status === 409) {
     log.info("subscription already exists", { type: "conduit.shard.disabled", conduit_id: conduitId, transport: TWITCH_EVENT_TRANSPORT });
-    return 409;
+    return { status: 409 };
   }
-  if (res.status === 401 && retry) {
+  if (res.status === 429) {
+    const retryAfterMs = parseRetryAfterMs(res);
+    const errorMessage = data?.message || "Rate limit exceeded";
+    log.warn("eventsub error: rate limit", {
+      type: "conduit.shard.disabled",
+      transport: TWITCH_EVENT_TRANSPORT,
+      retry_after_ms: retryAfterMs,
+      error_message: errorMessage,
+    });
+    if (options.noRetry) {
+      return { status: 429, error: errorMessage, retryAfterMs };
+    }
+    await sleep(retryAfterMs);
+    return subscribeToShardDisabledDetailed(conduitId, options, authRetried);
+  }
+  if (res.status === 401 && !authRetried) {
     await getAppToken();
-    return subscribeToShardDisabled(conduitId, false);
+    return subscribeToShardDisabledDetailed(conduitId, options, true);
   }
 
+  const errorMessage = data?.message || `HTTP ${res.status}`;
   log.error("subscription error", {
     type: "conduit.shard.disabled",
     transport: TWITCH_EVENT_TRANSPORT,
-    error_message: data?.message,
+    http_status: res.status,
+    error_message: errorMessage,
   });
-  return -1;
+  return { status: res.status || -1, error: errorMessage };
+}
+
+export async function subscribeToShardDisabled(conduitId: string = CONDUIT_ID): Promise<number> {
+  const result = await subscribeToShardDisabledDetailed(conduitId);
+  return result.status === 202 || result.status === 409 ? result.status : -1;
 }
 
 export async function getEventSubList(cursor?: string, retries = 3): Promise<TwitchEventSubSubscription[]> {
@@ -420,6 +434,57 @@ export async function deleteSub(sub: TwitchEventSubSubscription, retries = 3) {
     await sleep(10000);
     return deleteSub(sub, retries - 1);
   }
+}
+
+export async function deleteSubscriptionByIdDetailed(
+  id: string,
+  options: SubscriptionActionOptions = {},
+  authRetried = false,
+): Promise<SubscriptionActionResult> {
+  if (!options.noRetry) {
+    await deleteSub({ id, type: "unknown", condition: {} } as TwitchEventSubSubscription);
+    return { status: 204 };
+  }
+
+  const url = new URL(TWITCH_HELIX + "/helix/eventsub/subscriptions");
+  url.searchParams.set("id", id);
+
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method: "DELETE",
+      headers: {
+        "Client-ID": CLIENT_ID,
+        Authorization: `Bearer ${APP_TOKEN}`,
+      },
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    log.error("failed to delete sub (network)", { subscription_id: id, error_message: message });
+    return { status: 0, error: message };
+  }
+
+  if (res.status === 204 || res.status === 404) {
+    log.info("sub deleted", { subscription_id: id, status: res.status });
+    return { status: res.status };
+  }
+
+  const data = await res.json().catch(() => ({} as Record<string, any>));
+  if (res.status === 429) {
+    const retryAfterMs = parseRetryAfterMs(res);
+    const errorMessage = data?.message || "Rate limit exceeded";
+    log.warn("delete sub rate limit", { subscription_id: id, retry_after_ms: retryAfterMs, error_message: errorMessage });
+    return { status: 429, error: errorMessage, retryAfterMs };
+  }
+  if (res.status === 401 && !authRetried) {
+    log.warn("delete sub unauthorized, refreshing token", { subscription_id: id });
+    await getAppToken();
+    return deleteSubscriptionByIdDetailed(id, options, true);
+  }
+
+  const errorMessage = data?.message || `HTTP ${res.status}`;
+  log.error("failed to delete sub", { subscription_id: id, status: res.status, error_message: errorMessage });
+  return { status: res.status || -1, error: errorMessage };
 }
 
 export async function deleteSubscriptionById(id: string): Promise<void> {

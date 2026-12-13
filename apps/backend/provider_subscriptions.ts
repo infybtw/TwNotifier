@@ -12,6 +12,12 @@ const log = logger.getSubLogger({ name: "provider-subscriptions" });
 
 export type ProgressCallback = (progress: { current: number; total: number; phase: string }) => void;
 
+export interface ProviderSubscriptionActionResult {
+  status: number;
+  error?: string;
+  retryAfterMs?: number;
+}
+
 export interface KickSubscription {
   app_id: string;
   broadcaster_user_id: number;
@@ -96,6 +102,7 @@ export async function subscribeToChannelOnline(broadcasterId: number, broadcaste
       channelId: BigInt(broadcasterId),
       channelName: broadcaster_name,
       type: "stream.online",
+      noRetry: false,
     });
     return response.status;
   } catch (error) {
@@ -109,6 +116,7 @@ export async function subscribeToChannelOffline(broadcasterId: number, broadcast
       channelId: BigInt(broadcasterId),
       channelName: broadcaster_name,
       type: "stream.offline",
+      noRetry: false,
     });
     return response.status;
   } catch (error) {
@@ -122,10 +130,65 @@ export async function subscribeToChannelUpdate(broadcasterId: number, broadcaste
       channelId: BigInt(broadcasterId),
       channelName: broadcaster_name,
       type: "channel.update",
+      noRetry: false,
     });
     return response.status;
   } catch (error) {
     return providerFailure("twitch", error);
+  }
+}
+
+export async function addTwitchSubscriptionDetailed(
+  type: "stream.online" | "stream.offline" | "channel.update",
+  broadcasterId: number,
+  broadcasterName: string,
+): Promise<ProviderSubscriptionActionResult> {
+  try {
+    const response = await twitchEventSubClient.addSubscription({
+      channelId: BigInt(broadcasterId),
+      channelName: broadcasterName,
+      type,
+      noRetry: true,
+    });
+    return {
+      status: response.status,
+      error: response.error || undefined,
+      retryAfterMs: response.retryAfterMs || undefined,
+    };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    providerFailure("twitch", error);
+    return { status: 0, error: message };
+  }
+}
+
+export async function deleteTwitchSubscriptionDetailed(id: string): Promise<ProviderSubscriptionActionResult> {
+  try {
+    const response = await twitchEventSubClient.deleteSubscriptions({ ids: [id], noRetry: true });
+    return {
+      status: response.status || (response.deleted > 0 ? 204 : -1),
+      error: response.error || undefined,
+      retryAfterMs: response.retryAfterMs || undefined,
+    };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    providerFailure("twitch", error);
+    return { status: 0, error: message };
+  }
+}
+
+export async function ensureTwitchShardDisabledDetailed(): Promise<ProviderSubscriptionActionResult> {
+  try {
+    const response = await twitchEventSubClient.ensureShardDisabled({ noRetry: true });
+    return {
+      status: response.status,
+      error: response.error || undefined,
+      retryAfterMs: response.retryAfterMs || undefined,
+    };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    providerFailure("twitch", error);
+    return { status: 0, error: message };
   }
 }
 
@@ -160,14 +223,14 @@ export async function deleteSubs(
   onProgress?: ProgressCallback,
 ): Promise<void> {
   for (let i = 0; i < subs.length; i++) {
-    await twitchEventSubClient.deleteSubscriptions({ ids: [subs[i].id] });
+    await twitchEventSubClient.deleteSubscriptions({ ids: [subs[i].id], noRetry: false });
     onProgress?.({ current: i + 1, total: subs.length, phase: "Deleting subscriptions" });
   }
 }
 
 export async function subscribeToShardDisabled(): Promise<number> {
   try {
-    const response = await twitchEventSubClient.ensureShardDisabled({});
+    const response = await twitchEventSubClient.ensureShardDisabled({ noRetry: false });
     return response.status;
   } catch (error) {
     return providerFailure("twitch", error);
@@ -221,10 +284,40 @@ export async function getKickSubscriptions(): Promise<KickSubscription[]> {
 
 export async function subscribeToKickChannelOnline(broadcasterId: number): Promise<number> {
   try {
-    const response = await kickEventSubClient.addSubscription({ channelId: BigInt(broadcasterId) });
+    const response = await kickEventSubClient.addSubscription({ channelId: BigInt(broadcasterId), noRetry: false });
     return response.status;
   } catch (error) {
     return providerFailure("kick", error);
+  }
+}
+
+export async function addKickSubscriptionDetailed(broadcasterId: number): Promise<ProviderSubscriptionActionResult> {
+  try {
+    const response = await kickEventSubClient.addSubscription({ channelId: BigInt(broadcasterId), noRetry: true });
+    return {
+      status: response.status,
+      error: response.error || undefined,
+      retryAfterMs: response.retryAfterMs || undefined,
+    };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    providerFailure("kick", error);
+    return { status: 0, error: message };
+  }
+}
+
+export async function deleteKickSubscriptionDetailed(id: string): Promise<ProviderSubscriptionActionResult> {
+  try {
+    const response = await kickEventSubClient.deleteSubscriptions({ ids: [id], noRetry: true });
+    return {
+      status: response.status || (response.deleted > 0 ? 204 : -1),
+      error: response.error || undefined,
+      retryAfterMs: response.retryAfterMs || undefined,
+    };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    providerFailure("kick", error);
+    return { status: 0, error: message };
   }
 }
 
@@ -236,7 +329,7 @@ export async function subscribeToKickChannelsOnline(channelIds: number[], onProg
 }
 
 export async function deleteKickSubscription(sub: KickSubscription): Promise<void> {
-  await kickEventSubClient.deleteSubscriptions({ ids: [sub.id] });
+  await kickEventSubClient.deleteSubscriptions({ ids: [sub.id], noRetry: false });
 }
 
 export async function deleteKickSubscriptions(

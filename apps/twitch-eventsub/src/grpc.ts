@@ -7,11 +7,11 @@ import {
 import { TWITCH_EVENT_TRANSPORT, TWITCH_GRPC_PORT } from "./config";
 import logger from "./logger";
 import {
-  deleteSubscriptionById,
+  deleteSubscriptionByIdDetailed,
   ensureEventSubTransport,
   getEventSubList,
-  subscribeByType,
-  subscribeToShardDisabled,
+  subscribeByTypeDetailed,
+  subscribeToShardDisabledDetailed,
 } from "./subscriptions";
 
 const log = logger.getSubLogger({ name: "twitch-eventsub:grpc" });
@@ -75,31 +75,56 @@ const implementation: TwitchEventSubServiceServer = {
       type: request.type,
       channel_id: channelId,
       channel_name: request.channelName,
+      no_retry: request.noRetry,
     });
-    const status = await subscribeByType(
+    const result = await subscribeByTypeDetailed(
       request.type as "stream.online" | "stream.offline" | "channel.update",
       channelId,
       request.channelName,
+      { noRetry: request.noRetry },
     );
     log.info("subscription add completed", {
       type: request.type,
       channel_id: channelId,
       channel_name: request.channelName,
-      status,
+      status: result.status,
+      error: result.error,
     });
-    return { status };
+    return {
+      status: result.status,
+      error: result.error ?? "",
+      retryAfterMs: result.retryAfterMs ?? 0,
+    };
   }),
 
   deleteSubscriptions: handle(async (request) => {
     log.info("subscription delete requested by backend", {
       count: request.ids.length,
       subscription_ids: request.ids,
+      no_retry: request.noRetry,
     });
+    let deleted = 0;
+    let lastStatus = 204;
+    let lastError = "";
+    let lastRetryAfterMs = 0;
     for (const id of request.ids) {
-      await deleteSubscriptionById(id);
+      const result = await deleteSubscriptionByIdDetailed(id, { noRetry: request.noRetry });
+      lastStatus = result.status;
+      if (result.status === 204 || result.status === 404) {
+        deleted++;
+      } else {
+        lastError = result.error ?? "";
+        lastRetryAfterMs = result.retryAfterMs ?? 0;
+        if (request.noRetry) break;
+      }
     }
-    log.info("subscription delete completed", { count: request.ids.length });
-    return { deleted: request.ids.length };
+    log.info("subscription delete completed", { count: request.ids.length, deleted, status: lastStatus });
+    return {
+      deleted,
+      status: lastStatus,
+      error: lastError,
+      retryAfterMs: lastRetryAfterMs,
+    };
   }),
 
   reconcileSubscriptions: handle(async (request) => {
@@ -115,11 +140,15 @@ const implementation: TwitchEventSubServiceServer = {
     return result;
   }),
 
-  ensureShardDisabled: handle(async () => {
-    log.info("conduit shard-disabled subscription requested by backend");
-    const status = await subscribeToShardDisabled();
-    log.info("conduit shard-disabled subscription completed", { status });
-    return { status };
+  ensureShardDisabled: handle(async (request) => {
+    log.info("conduit shard-disabled subscription requested by backend", { no_retry: request.noRetry });
+    const result = await subscribeToShardDisabledDetailed(undefined, { noRetry: request.noRetry });
+    log.info("conduit shard-disabled subscription completed", { status: result.status, error: result.error });
+    return {
+      status: result.status,
+      error: result.error ?? "",
+      retryAfterMs: result.retryAfterMs ?? 0,
+    };
   }),
 
   getStatus: handle(async () => {

@@ -64,18 +64,25 @@ export interface AddSubscriptionRequest {
   channelId: bigint;
   channelName: string;
   type: string;
+  noRetry: boolean;
 }
 
 export interface AddSubscriptionResponse {
   status: number;
+  error: string;
+  retryAfterMs: number;
 }
 
 export interface DeleteSubscriptionsRequest {
   ids: string[];
+  noRetry: boolean;
 }
 
 export interface DeleteSubscriptionsResponse {
   deleted: number;
+  status: number;
+  error: string;
+  retryAfterMs: number;
 }
 
 export interface ReconcileSubscriptionsRequest {
@@ -88,10 +95,13 @@ export interface ReconcileSubscriptionsResponse {
 }
 
 export interface EnsureShardDisabledRequest {
+  noRetry: boolean;
 }
 
 export interface EnsureShardDisabledResponse {
   status: number;
+  error: string;
+  retryAfterMs: number;
 }
 
 export interface GetStatusRequest {
@@ -798,7 +808,7 @@ export const ListSubscriptionsResponse: MessageFns<ListSubscriptionsResponse> = 
 };
 
 function createBaseAddSubscriptionRequest(): AddSubscriptionRequest {
-  return { channelId: 0n, channelName: "", type: "" };
+  return { channelId: 0n, channelName: "", type: "", noRetry: false };
 }
 
 export const AddSubscriptionRequest: MessageFns<AddSubscriptionRequest> = {
@@ -814,6 +824,9 @@ export const AddSubscriptionRequest: MessageFns<AddSubscriptionRequest> = {
     }
     if (message.type !== "") {
       writer.uint32(26).string(message.type);
+    }
+    if (message.noRetry !== false) {
+      writer.uint32(32).bool(message.noRetry);
     }
     return writer;
   },
@@ -855,6 +868,14 @@ export const AddSubscriptionRequest: MessageFns<AddSubscriptionRequest> = {
             message.type = reader.string();
             continue;
           }
+          case 4: {
+            if (tag !== 32) {
+              break;
+            }
+
+            message.noRetry = reader.bool();
+            continue;
+          }
         }
         if ((tag & 7) === 4 || tag === 0) {
           break;
@@ -880,6 +901,11 @@ export const AddSubscriptionRequest: MessageFns<AddSubscriptionRequest> = {
         ? globalThis.String(object.channel_name)
         : "",
       type: isSet(object.type) ? globalThis.String(object.type) : "",
+      noRetry: isSet(object.noRetry)
+        ? globalThis.Boolean(object.noRetry)
+        : isSet(object.no_retry)
+        ? globalThis.Boolean(object.no_retry)
+        : false,
     };
   },
 
@@ -894,6 +920,9 @@ export const AddSubscriptionRequest: MessageFns<AddSubscriptionRequest> = {
     if (message.type !== "") {
       obj.type = message.type;
     }
+    if (message.noRetry !== false) {
+      obj.noRetry = message.noRetry;
+    }
     return obj;
   },
 
@@ -905,18 +934,25 @@ export const AddSubscriptionRequest: MessageFns<AddSubscriptionRequest> = {
     message.channelId = (object.channelId !== undefined && object.channelId !== null) ? BigInt(object.channelId) : 0n;
     message.channelName = object.channelName ?? "";
     message.type = object.type ?? "";
+    message.noRetry = object.noRetry ?? false;
     return message;
   },
 };
 
 function createBaseAddSubscriptionResponse(): AddSubscriptionResponse {
-  return { status: 0 };
+  return { status: 0, error: "", retryAfterMs: 0 };
 }
 
 export const AddSubscriptionResponse: MessageFns<AddSubscriptionResponse> = {
   encode(message: AddSubscriptionResponse, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
     if (message.status !== 0) {
       writer.uint32(8).int32(message.status);
+    }
+    if (message.error !== "") {
+      writer.uint32(18).string(message.error);
+    }
+    if (message.retryAfterMs !== 0) {
+      writer.uint32(24).int32(message.retryAfterMs);
     }
     return writer;
   },
@@ -942,6 +978,22 @@ export const AddSubscriptionResponse: MessageFns<AddSubscriptionResponse> = {
             message.status = reader.int32();
             continue;
           }
+          case 2: {
+            if (tag !== 18) {
+              break;
+            }
+
+            message.error = reader.string();
+            continue;
+          }
+          case 3: {
+            if (tag !== 24) {
+              break;
+            }
+
+            message.retryAfterMs = reader.int32();
+            continue;
+          }
         }
         if ((tag & 7) === 4 || tag === 0) {
           break;
@@ -955,13 +1007,27 @@ export const AddSubscriptionResponse: MessageFns<AddSubscriptionResponse> = {
   },
 
   fromJSON(object: any): AddSubscriptionResponse {
-    return { status: isSet(object.status) ? globalThis.Number(object.status) : 0 };
+    return {
+      status: isSet(object.status) ? globalThis.Number(object.status) : 0,
+      error: isSet(object.error) ? globalThis.String(object.error) : "",
+      retryAfterMs: isSet(object.retryAfterMs)
+        ? globalThis.Number(object.retryAfterMs)
+        : isSet(object.retry_after_ms)
+        ? globalThis.Number(object.retry_after_ms)
+        : 0,
+    };
   },
 
   toJSON(message: AddSubscriptionResponse): unknown {
     const obj: any = {};
     if (message.status !== 0) {
       obj.status = Math.round(message.status);
+    }
+    if (message.error !== "") {
+      obj.error = message.error;
+    }
+    if (message.retryAfterMs !== 0) {
+      obj.retryAfterMs = Math.round(message.retryAfterMs);
     }
     return obj;
   },
@@ -972,18 +1038,23 @@ export const AddSubscriptionResponse: MessageFns<AddSubscriptionResponse> = {
   fromPartial(object: DeepPartial<AddSubscriptionResponse>): AddSubscriptionResponse {
     const message = createBaseAddSubscriptionResponse();
     message.status = object.status ?? 0;
+    message.error = object.error ?? "";
+    message.retryAfterMs = object.retryAfterMs ?? 0;
     return message;
   },
 };
 
 function createBaseDeleteSubscriptionsRequest(): DeleteSubscriptionsRequest {
-  return { ids: [] };
+  return { ids: [], noRetry: false };
 }
 
 export const DeleteSubscriptionsRequest: MessageFns<DeleteSubscriptionsRequest> = {
   encode(message: DeleteSubscriptionsRequest, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
     for (const v of message.ids) {
       writer.uint32(10).string(v!);
+    }
+    if (message.noRetry !== false) {
+      writer.uint32(16).bool(message.noRetry);
     }
     return writer;
   },
@@ -1009,6 +1080,14 @@ export const DeleteSubscriptionsRequest: MessageFns<DeleteSubscriptionsRequest> 
             message.ids.push(reader.string());
             continue;
           }
+          case 2: {
+            if (tag !== 16) {
+              break;
+            }
+
+            message.noRetry = reader.bool();
+            continue;
+          }
         }
         if ((tag & 7) === 4 || tag === 0) {
           break;
@@ -1022,13 +1101,23 @@ export const DeleteSubscriptionsRequest: MessageFns<DeleteSubscriptionsRequest> 
   },
 
   fromJSON(object: any): DeleteSubscriptionsRequest {
-    return { ids: globalThis.Array.isArray(object?.ids) ? object.ids.map((e: any) => globalThis.String(e)) : [] };
+    return {
+      ids: globalThis.Array.isArray(object?.ids) ? object.ids.map((e: any) => globalThis.String(e)) : [],
+      noRetry: isSet(object.noRetry)
+        ? globalThis.Boolean(object.noRetry)
+        : isSet(object.no_retry)
+        ? globalThis.Boolean(object.no_retry)
+        : false,
+    };
   },
 
   toJSON(message: DeleteSubscriptionsRequest): unknown {
     const obj: any = {};
     if (message.ids?.length) {
       obj.ids = message.ids;
+    }
+    if (message.noRetry !== false) {
+      obj.noRetry = message.noRetry;
     }
     return obj;
   },
@@ -1039,18 +1128,28 @@ export const DeleteSubscriptionsRequest: MessageFns<DeleteSubscriptionsRequest> 
   fromPartial(object: DeepPartial<DeleteSubscriptionsRequest>): DeleteSubscriptionsRequest {
     const message = createBaseDeleteSubscriptionsRequest();
     message.ids = object.ids?.map((e) => e) || [];
+    message.noRetry = object.noRetry ?? false;
     return message;
   },
 };
 
 function createBaseDeleteSubscriptionsResponse(): DeleteSubscriptionsResponse {
-  return { deleted: 0 };
+  return { deleted: 0, status: 0, error: "", retryAfterMs: 0 };
 }
 
 export const DeleteSubscriptionsResponse: MessageFns<DeleteSubscriptionsResponse> = {
   encode(message: DeleteSubscriptionsResponse, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
     if (message.deleted !== 0) {
       writer.uint32(8).int32(message.deleted);
+    }
+    if (message.status !== 0) {
+      writer.uint32(16).int32(message.status);
+    }
+    if (message.error !== "") {
+      writer.uint32(26).string(message.error);
+    }
+    if (message.retryAfterMs !== 0) {
+      writer.uint32(32).int32(message.retryAfterMs);
     }
     return writer;
   },
@@ -1076,6 +1175,30 @@ export const DeleteSubscriptionsResponse: MessageFns<DeleteSubscriptionsResponse
             message.deleted = reader.int32();
             continue;
           }
+          case 2: {
+            if (tag !== 16) {
+              break;
+            }
+
+            message.status = reader.int32();
+            continue;
+          }
+          case 3: {
+            if (tag !== 26) {
+              break;
+            }
+
+            message.error = reader.string();
+            continue;
+          }
+          case 4: {
+            if (tag !== 32) {
+              break;
+            }
+
+            message.retryAfterMs = reader.int32();
+            continue;
+          }
         }
         if ((tag & 7) === 4 || tag === 0) {
           break;
@@ -1089,13 +1212,31 @@ export const DeleteSubscriptionsResponse: MessageFns<DeleteSubscriptionsResponse
   },
 
   fromJSON(object: any): DeleteSubscriptionsResponse {
-    return { deleted: isSet(object.deleted) ? globalThis.Number(object.deleted) : 0 };
+    return {
+      deleted: isSet(object.deleted) ? globalThis.Number(object.deleted) : 0,
+      status: isSet(object.status) ? globalThis.Number(object.status) : 0,
+      error: isSet(object.error) ? globalThis.String(object.error) : "",
+      retryAfterMs: isSet(object.retryAfterMs)
+        ? globalThis.Number(object.retryAfterMs)
+        : isSet(object.retry_after_ms)
+        ? globalThis.Number(object.retry_after_ms)
+        : 0,
+    };
   },
 
   toJSON(message: DeleteSubscriptionsResponse): unknown {
     const obj: any = {};
     if (message.deleted !== 0) {
       obj.deleted = Math.round(message.deleted);
+    }
+    if (message.status !== 0) {
+      obj.status = Math.round(message.status);
+    }
+    if (message.error !== "") {
+      obj.error = message.error;
+    }
+    if (message.retryAfterMs !== 0) {
+      obj.retryAfterMs = Math.round(message.retryAfterMs);
     }
     return obj;
   },
@@ -1106,6 +1247,9 @@ export const DeleteSubscriptionsResponse: MessageFns<DeleteSubscriptionsResponse
   fromPartial(object: DeepPartial<DeleteSubscriptionsResponse>): DeleteSubscriptionsResponse {
     const message = createBaseDeleteSubscriptionsResponse();
     message.deleted = object.deleted ?? 0;
+    message.status = object.status ?? 0;
+    message.error = object.error ?? "";
+    message.retryAfterMs = object.retryAfterMs ?? 0;
     return message;
   },
 };
@@ -1267,11 +1411,14 @@ export const ReconcileSubscriptionsResponse: MessageFns<ReconcileSubscriptionsRe
 };
 
 function createBaseEnsureShardDisabledRequest(): EnsureShardDisabledRequest {
-  return {};
+  return { noRetry: false };
 }
 
 export const EnsureShardDisabledRequest: MessageFns<EnsureShardDisabledRequest> = {
-  encode(_: EnsureShardDisabledRequest, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+  encode(message: EnsureShardDisabledRequest, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.noRetry !== false) {
+      writer.uint32(8).bool(message.noRetry);
+    }
     return writer;
   },
 
@@ -1288,6 +1435,14 @@ export const EnsureShardDisabledRequest: MessageFns<EnsureShardDisabledRequest> 
       while (reader.pos < end) {
         const tag = reader.uint32();
         switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 8) {
+              break;
+            }
+
+            message.noRetry = reader.bool();
+            continue;
+          }
         }
         if ((tag & 7) === 4 || tag === 0) {
           break;
@@ -1300,32 +1455,48 @@ export const EnsureShardDisabledRequest: MessageFns<EnsureShardDisabledRequest> 
     }
   },
 
-  fromJSON(_: any): EnsureShardDisabledRequest {
-    return {};
+  fromJSON(object: any): EnsureShardDisabledRequest {
+    return {
+      noRetry: isSet(object.noRetry)
+        ? globalThis.Boolean(object.noRetry)
+        : isSet(object.no_retry)
+        ? globalThis.Boolean(object.no_retry)
+        : false,
+    };
   },
 
-  toJSON(_: EnsureShardDisabledRequest): unknown {
+  toJSON(message: EnsureShardDisabledRequest): unknown {
     const obj: any = {};
+    if (message.noRetry !== false) {
+      obj.noRetry = message.noRetry;
+    }
     return obj;
   },
 
   create(base?: DeepPartial<EnsureShardDisabledRequest>): EnsureShardDisabledRequest {
     return EnsureShardDisabledRequest.fromPartial(base ?? {});
   },
-  fromPartial(_: DeepPartial<EnsureShardDisabledRequest>): EnsureShardDisabledRequest {
+  fromPartial(object: DeepPartial<EnsureShardDisabledRequest>): EnsureShardDisabledRequest {
     const message = createBaseEnsureShardDisabledRequest();
+    message.noRetry = object.noRetry ?? false;
     return message;
   },
 };
 
 function createBaseEnsureShardDisabledResponse(): EnsureShardDisabledResponse {
-  return { status: 0 };
+  return { status: 0, error: "", retryAfterMs: 0 };
 }
 
 export const EnsureShardDisabledResponse: MessageFns<EnsureShardDisabledResponse> = {
   encode(message: EnsureShardDisabledResponse, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
     if (message.status !== 0) {
       writer.uint32(8).int32(message.status);
+    }
+    if (message.error !== "") {
+      writer.uint32(18).string(message.error);
+    }
+    if (message.retryAfterMs !== 0) {
+      writer.uint32(24).int32(message.retryAfterMs);
     }
     return writer;
   },
@@ -1351,6 +1522,22 @@ export const EnsureShardDisabledResponse: MessageFns<EnsureShardDisabledResponse
             message.status = reader.int32();
             continue;
           }
+          case 2: {
+            if (tag !== 18) {
+              break;
+            }
+
+            message.error = reader.string();
+            continue;
+          }
+          case 3: {
+            if (tag !== 24) {
+              break;
+            }
+
+            message.retryAfterMs = reader.int32();
+            continue;
+          }
         }
         if ((tag & 7) === 4 || tag === 0) {
           break;
@@ -1364,13 +1551,27 @@ export const EnsureShardDisabledResponse: MessageFns<EnsureShardDisabledResponse
   },
 
   fromJSON(object: any): EnsureShardDisabledResponse {
-    return { status: isSet(object.status) ? globalThis.Number(object.status) : 0 };
+    return {
+      status: isSet(object.status) ? globalThis.Number(object.status) : 0,
+      error: isSet(object.error) ? globalThis.String(object.error) : "",
+      retryAfterMs: isSet(object.retryAfterMs)
+        ? globalThis.Number(object.retryAfterMs)
+        : isSet(object.retry_after_ms)
+        ? globalThis.Number(object.retry_after_ms)
+        : 0,
+    };
   },
 
   toJSON(message: EnsureShardDisabledResponse): unknown {
     const obj: any = {};
     if (message.status !== 0) {
       obj.status = Math.round(message.status);
+    }
+    if (message.error !== "") {
+      obj.error = message.error;
+    }
+    if (message.retryAfterMs !== 0) {
+      obj.retryAfterMs = Math.round(message.retryAfterMs);
     }
     return obj;
   },
@@ -1381,6 +1582,8 @@ export const EnsureShardDisabledResponse: MessageFns<EnsureShardDisabledResponse
   fromPartial(object: DeepPartial<EnsureShardDisabledResponse>): EnsureShardDisabledResponse {
     const message = createBaseEnsureShardDisabledResponse();
     message.status = object.status ?? 0;
+    message.error = object.error ?? "";
+    message.retryAfterMs = object.retryAfterMs ?? 0;
     return message;
   },
 };
