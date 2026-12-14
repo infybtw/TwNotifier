@@ -9,6 +9,7 @@ const STREAM_PREVIEW_INITIAL_DELAY_MS = 5_000;
 const STREAM_PREVIEW_RETRY_MS = 5_000;
 const STREAM_PREVIEW_MAX_WAIT_MS = 15_000;
 const FALLBACK_THUMBNAIL_HEIGHTS = ["1080", "480"] as const;
+const KICK_USERS_BATCH_SIZE = 50;
 
 
 export interface KickOnlineChannel {
@@ -86,6 +87,71 @@ export async function getKickChannelByUsername(username: string, attempt = 0): P
 
   await sleep(RETRY_DELAY_MS);
   return getKickChannelByUsername(username, attempt + 1);
+}
+
+async function fetchKickUsersChunk(
+  ids: number[],
+  attempt = 0,
+  retryDelayMs = 2_000,
+): Promise<KickUser[]> {
+  const MAX_ATTEMPTS = 3;
+
+  const url = new URL(`${KICK_API}/public/v1/users`);
+  for (const id of ids) {
+    url.searchParams.append("id", String(id));
+  }
+
+  const res = await fetch(url, {
+    method: "GET",
+    headers: {
+      Authorization: `Bearer ${KICK_APP_TOKEN}`,
+    },
+  });
+
+  if (res.status === 200) {
+    const data: KickUsersResponse = await res.json();
+    return Array.isArray(data?.data) ? data.data : [];
+  }
+
+  if (res.status === 400 || res.status === 404) {
+    log.info("kick users not found", { status: res.status, count: ids.length });
+    return [];
+  }
+
+  if (attempt >= MAX_ATTEMPTS) {
+    log.error("kick users request failed, giving up", { status: res.status, count: ids.length, attempt });
+    throw new Error(`Kick users request failed with HTTP ${res.status}`);
+  }
+
+  if (res.status === 401) {
+    log.warn("kick users request failed: unauthorized", { status: res.status, attempt });
+    await getKickAppToken();
+  } else {
+    log.warn("kick users request failed, retrying", { status: res.status, attempt });
+  }
+
+  if (retryDelayMs > 0) {
+    await sleep(retryDelayMs);
+  }
+  return fetchKickUsersChunk(ids, attempt + 1, retryDelayMs);
+}
+
+export async function getKickUsersByIds(
+  ids: number[],
+  options?: { retryDelayMs?: number },
+): Promise<KickUser[]> {
+  if (ids.length === 0) return [];
+  const unique = Array.from(new Set(ids));
+  const users: KickUser[] = [];
+  const retryDelayMs = options?.retryDelayMs ?? 2_000;
+
+  for (let i = 0; i < unique.length; i += KICK_USERS_BATCH_SIZE) {
+    const chunk = unique.slice(i, i + KICK_USERS_BATCH_SIZE);
+    const batch = await fetchKickUsersChunk(chunk, 0, retryDelayMs);
+    users.push(...batch);
+  }
+
+  return users;
 }
 
 /**

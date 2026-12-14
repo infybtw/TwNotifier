@@ -32,3 +32,15 @@ interface KickChannelResponse {
   data: KickChannel[];
   message: string;
 }
+
+interface KickUser {
+  user_id: number;
+  name: string;
+  email?: string;
+  profile_picture: string;
+}
+
+interface KickUsersResponse {
+  data: KickUser[];
+  message: string;
+}
