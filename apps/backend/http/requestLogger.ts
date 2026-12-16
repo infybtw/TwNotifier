@@ -1,4 +1,5 @@
 import logger from "../logger";
+import { httpRequestDurationSeconds, httpRequestsTotal, normalizeHttpRoute } from "../metrics";
 import { clientIp } from "./clientIp";
 
 const log = logger.getSubLogger({ name: "http" });
@@ -26,13 +27,29 @@ export function logRequestEnd({ request, set }: { request: Request; set: { statu
   const started = startedAt.get(request);
   startedAt.delete(request);
 
-  const durationMs = started === undefined ? null : Math.round(performance.now() - started);
+  const pathname = new URL(request.url).pathname;
+  if (pathname === "/metrics" || pathname === "/health") {
+    return;
+  }
+
+  const durationSeconds = started === undefined ? null : (performance.now() - started) / 1000;
+  const durationMs = durationSeconds === null ? null : Math.round(durationSeconds * 1000);
   const status = Number(set.status) || 200;
   const slow = durationMs !== null && durationMs >= SLOW_REQUEST_MS;
 
+  const labels = {
+    method: request.method,
+    route: normalizeHttpRoute(pathname),
+    status: String(status),
+  };
+  httpRequestsTotal.inc(labels);
+  if (durationSeconds !== null) {
+    httpRequestDurationSeconds.observe(labels, durationSeconds);
+  }
+
   const payload = {
     method: request.method,
-    path: new URL(request.url).pathname,
+    path: pathname,
     ip: clientIp(request),
     status,
     durationMs,

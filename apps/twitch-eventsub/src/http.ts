@@ -1,5 +1,6 @@
 import { TWITCH_EVENT_TRANSPORT, TWITCH_HTTP_PORT, TWITCH_WEBHOOK_PATH } from "./config";
 import logger from "./logger";
+import { metricsResponse } from "./metrics";
 import { handleTwitchWebhook } from "./webhook";
 
 const log = logger.getSubLogger({ name: "twitch-eventsub:http" });
@@ -16,6 +17,10 @@ export function startHttpServer(): void {
           service: "twitch-eventsub",
           transport: TWITCH_EVENT_TRANSPORT,
         });
+      }
+
+      if (request.method === "GET" && path === "/metrics") {
+        return metricsResponse();
       }
 
       if (TWITCH_EVENT_TRANSPORT === "webhook" && path === TWITCH_WEBHOOK_PATH) {

@@ -3,6 +3,7 @@ import { CORS_ORIGINS, HTTP_SERVER_PORT } from '../config';
 import { apiRoutes } from '../http/api';
 import { corsHeaders } from '../http/cors';
 import { logRequestEnd, logRequestStart } from '../http/requestLogger';
+import { metricsResponse } from '../metrics';
 
 export async function startHTTPServer() {
   const app = new Elysia()
@@ -17,6 +18,8 @@ export async function startHTTPServer() {
       }
     })
     .onAfterResponse(logRequestEnd)
+    .get("/health", () => ({ ok: true, service: "backend" }))
+    .get("/metrics", () => metricsResponse())
     .use(apiRoutes)
     .listen(HTTP_SERVER_PORT)
   console.log("HTTP server started on port " + HTTP_SERVER_PORT)

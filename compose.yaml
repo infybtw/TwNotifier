@@ -117,6 +117,7 @@ services:
       - kick-eventsub
       - web
       - dbx
+      - grafana
 
   dbx:
     image: t8y2/dbx:latest
@@ -144,10 +145,74 @@ services:
       postgres:
         condition: service_healthy
 
+  # --- Monitoring stack (Prometheus + Grafana + NATS/Postgres exporters) ---
+  nats-exporter:
+    image: natsio/prometheus-nats-exporter:latest
+    restart: unless-stopped
+    command: ["-varz", "-jsz=all", "-connz", "-subz", "http://nats:8222"]
+    networks:
+      - pg
+    depends_on:
+      nats:
+        condition: service_healthy
+
+  postgres-exporter:
+    image: prometheuscommunity/postgres-exporter:latest
+    restart: unless-stopped
+    environment:
+      DATA_SOURCE_URI: "postgres:5432/${POSTGRES_DATABASE:-twn}?sslmode=disable"
+      DATA_SOURCE_USER: ${POSTGRES_USER:-twn}
+      DATA_SOURCE_PASS: ${POSTGRES_PASSWORD:-pass}
+    networks:
+      - pg
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  prometheus:
+    image: prom/prometheus:latest
+    restart: unless-stopped
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=30d"
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    networks:
+      - pg
+    depends_on:
+      - backend
+      - twitch-eventsub
+      - kick-eventsub
+      - nats-exporter
+      - postgres-exporter
+
+  grafana:
+    image: grafana/grafana:latest
+    restart: unless-stopped
+    # Cloudflare forwards /grafana and /grafana/* unchanged to http://grafana:3000
+    # (or a dedicated subdomain with GRAFANA_SERVE_FROM_SUB_PATH=false).
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_SERVER_ROOT_URL: ${GRAFANA_ROOT_URL:-https://twn.infybtw.dev/grafana}
+      GF_SERVER_SERVE_FROM_SUB_PATH: ${GRAFANA_SERVE_FROM_SUB_PATH:-true}
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+    networks:
+      - pg
+    depends_on:
+      - prometheus
+
 volumes:
   pgdata-prod:
   nats-data:
   dbx-data:
+  prometheus-data:
+  grafana-data:
 
 networks:
   pg:

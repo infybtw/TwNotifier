@@ -1,6 +1,7 @@
 import { insertEventSubReconnect } from "../database/db";
 import type { NewEventSubReconnect } from "../database/schema";
 import logger from "../logger";
+import { eventsubReconnectsTotal, natsEventsConsumedTotal } from "../metrics";
 import { EVENTS_SUBJECT_PREFIX } from "../nats";
 import { beginEventMessage, completeEventMessage, releaseEventMessage } from "./dedupe";
 import { handleKickEvent } from "./kick";
@@ -55,6 +56,10 @@ export async function handleProviderEvent(subject: string, rawPayload: unknown):
       attempt: envelope.record.attempt,
     });
     await insertEventSubReconnect(envelope.record);
+    eventsubReconnectsTotal.inc({
+      reason: envelope.record.reason,
+      status: envelope.record.status,
+    });
     return;
   }
 
@@ -91,6 +96,7 @@ export async function handleProviderEvent(subject: string, rawPayload: unknown):
     const key = `twitch:${envelope.messageId}`;
     if (!beginEventMessage(key)) {
       log.warn("duplicate Twitch event skipped", { message_id: envelope.messageId });
+      natsEventsConsumedTotal.inc({ subject, status: "duplicate" });
       return;
     }
     try {
@@ -116,6 +122,7 @@ export async function handleProviderEvent(subject: string, rawPayload: unknown):
     const key = `kick:${envelope.messageId}`;
     if (!beginEventMessage(key)) {
       log.warn("duplicate Kick event skipped", { message_id: envelope.messageId });
+      natsEventsConsumedTotal.inc({ subject, status: "duplicate" });
       return;
     }
     try {

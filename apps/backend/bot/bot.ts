@@ -9,6 +9,7 @@ import logger from "../logger";
 import { setChatDeliveryByUserId } from "../database/db";
 import { markChatDeliveryEnabled } from "../services/users";
 import type { ResolvedChannel } from "../services/channels";
+import { botErrorsTotal, botUpdatesTotal } from "../metrics";
 
 const log = logger.getSubLogger({ name: "bot" });
 
@@ -61,6 +62,18 @@ botInstance.api.config.use(async (prev, method, payload, signal) => {
   return result;
 });
 
+botInstance.use(async (ctx, next) => {
+  const type = ctx.callbackQuery
+    ? "callback_query"
+    : ctx.message?.text?.startsWith("/")
+      ? "command"
+      : ctx.message
+        ? "message"
+        : "other";
+  botUpdatesTotal.inc({ type });
+  await next();
+});
+
 botInstance.use(session({
   initial: (): SessionData => ({}),
 }));
@@ -87,6 +100,7 @@ function escapeHtml(text: string): string {
 botInstance.catch(async (err) => {
   const ctx = err.ctx;
   const e = err.error;
+  botErrorsTotal.inc({ kind: e instanceof GrammyError ? "grammy" : "other" });
   log.error(`Error while handling update ${ctx.update.update_id}`, {
     error: e instanceof Error ? e.message : String(e),
   });

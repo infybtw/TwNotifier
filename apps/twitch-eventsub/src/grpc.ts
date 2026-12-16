@@ -6,6 +6,7 @@ import {
 } from "@twn/shared/gen/twn/twitch/v1/eventsub";
 import { TWITCH_EVENT_TRANSPORT, TWITCH_GRPC_PORT } from "./config";
 import logger from "./logger";
+import { grpcRequestDurationSeconds, grpcRequestsTotal } from "./metrics";
 import {
   deleteSubscriptionByIdDetailed,
   ensureEventSubTransport,
@@ -48,25 +49,35 @@ function toServiceError(error: unknown): grpc.ServiceError {
 }
 
 function handle<Request, Response>(
+  method: string,
   fn: (request: Request) => Promise<Response>,
 ): grpc.handleUnaryCall<Request, Response> {
   return (call, callback) => {
+    const stopTimer = grpcRequestDurationSeconds.startTimer({ method });
     void fn(call.request).then(
-      (response) => callback(null, response),
-      (error) => callback(toServiceError(error)),
+      (response) => {
+        stopTimer();
+        grpcRequestsTotal.inc({ method, status: "ok" });
+        callback(null, response);
+      },
+      (error) => {
+        stopTimer();
+        grpcRequestsTotal.inc({ method, status: "error" });
+        callback(toServiceError(error));
+      },
     );
   };
 }
 
 const implementation: TwitchEventSubServiceServer = {
-  listSubscriptions: handle(async () => {
+  listSubscriptions: handle("listSubscriptions", async () => {
     log.info("subscription list requested by backend");
     const subscriptions = await getEventSubList();
     log.info("subscription list returned to backend", { count: subscriptions.length });
     return { subscriptions: subscriptions.map(toProto) };
   }),
 
-  addSubscription: handle(async (request) => {
+  addSubscription: handle("addSubscription", async (request) => {
     if (!["stream.online", "stream.offline", "channel.update"].includes(request.type)) {
       throw new Error(`Unsupported subscription type: ${request.type}`);
     }
@@ -97,7 +108,7 @@ const implementation: TwitchEventSubServiceServer = {
     };
   }),
 
-  deleteSubscriptions: handle(async (request) => {
+  deleteSubscriptions: handle("deleteSubscriptions", async (request) => {
     log.info("subscription delete requested by backend", {
       count: request.ids.length,
       subscription_ids: request.ids,
@@ -127,7 +138,7 @@ const implementation: TwitchEventSubServiceServer = {
     };
   }),
 
-  reconcileSubscriptions: handle(async (request) => {
+  reconcileSubscriptions: handle("reconcileSubscriptions", async (request) => {
     const channels = request.channels
       .map((channel) => ({
         channelId: Number(channel.channelId),
@@ -140,7 +151,7 @@ const implementation: TwitchEventSubServiceServer = {
     return result;
   }),
 
-  ensureShardDisabled: handle(async (request) => {
+  ensureShardDisabled: handle("ensureShardDisabled", async (request) => {
     log.info("conduit shard-disabled subscription requested by backend", { no_retry: request.noRetry });
     const result = await subscribeToShardDisabledDetailed(undefined, { noRetry: request.noRetry });
     log.info("conduit shard-disabled subscription completed", { status: result.status, error: result.error });
@@ -151,7 +162,7 @@ const implementation: TwitchEventSubServiceServer = {
     };
   }),
 
-  getStatus: handle(async () => {
+  getStatus: handle("getStatus", async () => {
     log.info("subscription status requested by backend");
     const subscriptions = await getEventSubList();
     const status = {

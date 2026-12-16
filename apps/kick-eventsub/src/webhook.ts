@@ -3,6 +3,7 @@ import { publishKickNotification } from "./events";
 import { getKickPublicKey } from "./publicKey";
 import { verifyKickWebhook } from "./verifyWebhook";
 import logger from "./logger";
+import { kickWebhooksReceivedTotal } from "./metrics";
 
 const log = logger.getSubLogger({ name: "kick-eventsub:webhook" });
 
@@ -26,6 +27,7 @@ export async function handleKickWebhook({
   const eventType = headers.get("kick-event-type");
 
   if (!messageId || !timestamp || !signature || !eventType) {
+    kickWebhooksReceivedTotal.inc({ event_type: eventType ?? "unknown", result: "missing_headers" });
     return { status: 400, body: { error: "Missing required Kick headers" } };
   }
 
@@ -33,6 +35,7 @@ export async function handleKickWebhook({
   const isValid = verifyKickWebhook({ messageId, timestamp, signature }, rawBody, publicKey);
 
   if (!isValid) {
+    kickWebhooksReceivedTotal.inc({ event_type: eventType, result: "invalid_signature" });
     return { status: 401, body: { error: "Invalid signature" } };
   }
 
@@ -45,6 +48,7 @@ export async function handleKickWebhook({
       event_type: eventType,
       error_message: err instanceof Error ? err.message : String(err),
     });
+    kickWebhooksReceivedTotal.inc({ event_type: eventType, result: "error" });
     throw err;
   }
 
@@ -63,6 +67,7 @@ export async function handleKickWebhook({
 
   if (!beginEventMessage(messageId)) {
     log.warn("duplicate Kick webhook skipped", { messageId, eventType });
+    kickWebhooksReceivedTotal.inc({ event_type: eventType, result: "duplicate" });
     return { status: 200, body: { ok: true } };
   }
 
@@ -71,9 +76,11 @@ export async function handleKickWebhook({
   } catch (err) {
     // Release the id so Kick's retry is processed instead of being swallowed.
     releaseEventMessage(messageId);
+    kickWebhooksReceivedTotal.inc({ event_type: eventType, result: "error" });
     throw err;
   }
   completeEventMessage(messageId);
+  kickWebhooksReceivedTotal.inc({ event_type: eventType, result: "published" });
 
   return { status: 200, body: { ok: true } };
 }

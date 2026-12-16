@@ -1,0 +1,33 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  - job_name: backend
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["backend:3000"]
+
+  - job_name: twitch-eventsub
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["twitch-eventsub:3012"]
+
+  - job_name: kick-eventsub
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["kick-eventsub:3013"]
+
+  - job_name: nats
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["nats-exporter:7777"]
+
+  - job_name: postgres
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["postgres-exporter:9187"]
