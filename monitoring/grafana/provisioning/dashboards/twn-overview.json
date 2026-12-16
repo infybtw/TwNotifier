@@ -83,7 +83,8 @@
         "colorMode": "background",
         "graphMode": "none",
         "justifyMode": "center",
-        "orientation": "horizontal",
+        "orientation": "vertical",
+        "wideLayout": false,
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
