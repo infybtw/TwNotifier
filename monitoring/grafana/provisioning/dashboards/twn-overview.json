@@ -850,10 +850,11 @@
       "fieldConfig": {
         "defaults": {
           "custom": {
-            "drawStyle": "bars",
-            "fillOpacity": 60
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "lineWidth": 2
           },
-          "unit": "short"
+          "unit": "s"
         },
         "overrides": []
       },
@@ -879,12 +880,12 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (reason, status) (increase(twn_twitch_ws_reconnects_total[15m]))",
-          "legendFormat": "{{reason}} [{{status}}]",
+          "expr": "histogram_quantile(0.95, sum by (le, service, method) (rate(twn_grpc_request_duration_seconds_bucket[5m])))",
+          "legendFormat": "{{service}}.{{method}}",
           "refId": "A"
         }
       ],
-      "title": "Twitch WebSocket Reconnects (15m)",
+      "title": "EventSub gRPC Latency (p95)",
       "type": "timeseries"
     },
     {
@@ -941,6 +942,328 @@
         "x": 0,
         "y": 38
       },
+      "id": 105,
+      "panels": [],
+      "title": "Twitch EventSub Reconnects",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "noValue": "0",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Failed (24h)"
+            },
+            "properties": [
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "red",
+                      "value": 1
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Connected (24h)"
+            },
+            "properties": [
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Since Last WS Msg"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 70
+                    },
+                    {
+                      "color": "red",
+                      "value": 120
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 6,
+        "x": 0,
+        "y": 39
+      },
+      "id": 50,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "horizontal",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "value_and_name"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "round(sum(increase(twn_twitch_ws_reconnects_total[24h])) or vector(0))",
+          "legendFormat": "Total (24h)",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "round(sum(increase(twn_twitch_ws_reconnects_total{status=\"connected\"}[24h])) or vector(0))",
+          "legendFormat": "Connected (24h)",
+          "refId": "B"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "round(sum(increase(twn_twitch_ws_reconnects_total{status=\"failed\"}[24h])) or vector(0))",
+          "legendFormat": "Failed (24h)",
+          "refId": "C"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "clamp_min(time() - twn_twitch_ws_last_message_timestamp_seconds, 0)",
+          "legendFormat": "Since Last WS Msg",
+          "refId": "D"
+        }
+      ],
+      "title": "Reconnect Summary (24h)",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "min": 0,
+          "noValue": "0",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 3
+              },
+              {
+                "color": "red",
+                "value": 10
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 6,
+        "x": 6,
+        "y": 39
+      },
+      "id": 51,
+      "options": {
+        "displayMode": "gradient",
+        "orientation": "horizontal",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "showUnfilled": true
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "round(sum by (reason) (increase(twn_twitch_ws_reconnects_total[24h])))",
+          "legendFormat": "{{reason}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Reconnects by Reason (24h)",
+      "type": "bargauge"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 65,
+            "stacking": {
+              "mode": "normal"
+            }
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 12,
+        "x": 12,
+        "y": 39
+      },
+      "id": 52,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "sum"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (reason, status) (increase(twn_twitch_ws_reconnects_total[15m]))",
+          "legendFormat": "{{reason}} [{{status}}]",
+          "refId": "A"
+        }
+      ],
+      "title": "Reconnect Timeline (15m)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 6,
+        "w": 24,
+        "x": 0,
+        "y": 46
+      },
+      "id": 53,
+      "options": {
+        "dedupStrategy": "none",
+        "enableLogDetails": true,
+        "prettifyLogMessage": true,
+        "showCommonLabels": false,
+        "showLabels": true,
+        "showTime": true,
+        "sortOrder": "Descending",
+        "wrapLogMessage": true
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "{service=\"twitch-eventsub\", logger=\"twitch-eventsub:shards\"} |~ \"(?i)(reconnect|closed|welcome|bound|keepalive|timeout)\"",
+          "refId": "A"
+        }
+      ],
+      "title": "Twitch EventSub Reconnect Logs",
+      "type": "logs"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 52
+      },
       "id": 103,
       "panels": [],
       "title": "Runtime & Infrastructure",
@@ -966,7 +1289,7 @@
         "h": 7,
         "w": 8,
         "x": 0,
-        "y": 39
+        "y": 53
       },
       "id": 30,
       "options": {
@@ -1012,7 +1335,7 @@
         "h": 7,
         "w": 8,
         "x": 8,
-        "y": 39
+        "y": 53
       },
       "id": 31,
       "options": {
@@ -1058,7 +1381,7 @@
         "h": 7,
         "w": 8,
         "x": 16,
-        "y": 39
+        "y": 53
       },
       "id": 32,
       "options": {
@@ -1104,7 +1427,7 @@
         "h": 7,
         "w": 12,
         "x": 0,
-        "y": 46
+        "y": 60
       },
       "id": 33,
       "options": {
@@ -1159,7 +1482,7 @@
         "h": 7,
         "w": 12,
         "x": 12,
-        "y": 46
+        "y": 60
       },
       "id": 34,
       "options": {
@@ -1191,7 +1514,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 53
+        "y": 67
       },
       "id": 104,
       "panels": [],
@@ -1220,7 +1543,7 @@
         "h": 7,
         "w": 10,
         "x": 0,
-        "y": 54
+        "y": 68
       },
       "id": 40,
       "options": {
@@ -1255,7 +1578,7 @@
         "h": 7,
         "w": 14,
         "x": 10,
-        "y": 54
+        "y": 68
       },
       "id": 41,
       "options": {
