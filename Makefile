@@ -18,3 +18,6 @@ down: ## Остановить и удалить все dev-контейнеры 
 
 deploy: ## Задеплоить проект через Ansible
 	cd deploy/ansible && ansible-playbook twn-deploy.yaml -K $(if $(wildcard .vault_pass),,--ask-vault-pass) --limit prod
+
+edit-vault:
+	cd deploy/ansible && ansible-vault edit vault.yaml
