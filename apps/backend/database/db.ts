@@ -6,6 +6,7 @@ import { and, asc, count, desc, eq, inArray, isNull, like, lt, or, sql } from "d
 import logger from "../logger";
 import { eventsub_reconnects, type EventSubReconnect, type NewEventSubReconnect } from "./schema";
 import { withMissingUserRecovery } from "./pg_errors";
+import { notificationsTotal, type DbMetricsSnapshot } from "../metrics";
 
 export interface UserIdentity {
   username?: string | null;
@@ -1066,13 +1067,19 @@ export async function recordUserNotification(opts: {
   platform?: Platform | null;
   channelId?: number | null;
 }): Promise<void> {
+  const status = opts.status ?? "sent";
+  notificationsTotal.inc({
+    platform: opts.platform ?? "broadcast",
+    event: opts.event,
+    status,
+  });
   try {
     await db.insert(user_notifications).values({
       user_id: opts.userId,
       platform: opts.platform ?? null,
       channel_id: opts.channelId ?? null,
       event: opts.event,
-      status: opts.status ?? "sent",
+      status,
       created: new Date().toISOString(),
     });
   } catch (err) {
@@ -1163,4 +1170,43 @@ export async function getUserNotificationsPage(
     .orderBy(desc(user_notifications.id))
     .limit(opts.limit)
     .offset(opts.offset);
+}
+
+/** Lightweight aggregate counts used by Prometheus business gauges. */
+export async function getMetricsSnapshot(): Promise<DbMetricsSnapshot> {
+  const [
+    [usersRow],
+    [blockedRow],
+    channelRows,
+    followRows,
+    activeStreamRows,
+  ] = await Promise.all([
+    db.select({ total: count() }).from(users),
+    db.select({ total: count() }).from(users_settings).where(eq(users_settings.is_bot_blocked, 1)),
+    db.select({ platform: channels.platform, total: count() }).from(channels).groupBy(channels.platform),
+    db.select({ platform: users_follows.platform, total: count() }).from(users_follows).groupBy(users_follows.platform),
+    db
+      .select({ platform: stream_sessions.platform, total: count() })
+      .from(stream_sessions)
+      .where(isNull(stream_sessions.ended_at))
+      .groupBy(stream_sessions.platform),
+  ]);
+
+  const byPlatform = (rows: Array<{ platform: Platform; total: number }>): Record<Platform, number> => {
+    const result: Record<Platform, number> = { twitch: 0, kick: 0 };
+    for (const row of rows) {
+      if (row.platform === "twitch" || row.platform === "kick") {
+        result[row.platform] = Number(row.total) || 0;
+      }
+    }
+    return result;
+  };
+
+  return {
+    usersTotal: Number(usersRow?.total) || 0,
+    usersBotBlocked: Number(blockedRow?.total) || 0,
+    channelsByPlatform: byPlatform(channelRows),
+    followsByPlatform: byPlatform(followRows),
+    activeStreamsByPlatform: byPlatform(activeStreamRows),
+  };
 }

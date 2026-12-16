@@ -1,6 +1,7 @@
 import { KICK_HTTP_PORT, KICK_WEBHOOK_PATH } from "./config";
 import { handleKickWebhook } from "./webhook";
 import logger from "./logger";
+import { metricsResponse } from "./metrics";
 
 const log = logger.getSubLogger({ name: "kick-eventsub:http" });
 
@@ -12,6 +13,10 @@ export function startHttpServer(): void {
 
       if (request.method === "GET" && path === "/health") {
         return Response.json({ ok: true, service: "kick-eventsub" });
+      }
+
+      if (request.method === "GET" && path === "/metrics") {
+        return metricsResponse();
       }
 
       if (path === KICK_WEBHOOK_PATH) {

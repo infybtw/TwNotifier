@@ -12,6 +12,12 @@ import {
   publishTwitchRevocation,
   type TwitchReconnectRecord,
 } from "./events";
+import {
+  twitchEventsReceivedTotal,
+  twitchWsConnectedGauge,
+  twitchWsLastMessageTimestampGauge,
+  twitchWsReconnectsTotal,
+} from "./metrics";
 
 const log = logger.getSubLogger({ name: "twitch-eventsub:shards" });
 
@@ -221,6 +227,7 @@ async function reconnect(
     throw error;
   } finally {
     record.finished_at = new Date().toISOString();
+    twitchWsReconnectsTotal.inc({ reason, status: record.status });
     // Diagnostics are persisted by the backend; never block recovery on it.
     void publishTwitchReconnect(record).catch((error) => {
       log.warn("failed to publish EventSub reconnect record", { error_message: errorMessage(error) });
@@ -295,6 +302,7 @@ function startLivenessWatch(socket: WebSocket): void {
       const previousSessionId = boundSessionId;
       ws = undefined;
       boundSessionId = undefined;
+      twitchWsConnectedGauge.set(0);
       terminate(socket);
       scheduleReconnect("keepalive_timeout", undefined, {
         previousSessionId,
@@ -411,7 +419,10 @@ function connect(
     });
 
     socket.on("message", async (raw: any) => {
-      if (socket === ws) lastMessageAt = Date.now();
+      if (socket === ws) {
+        lastMessageAt = Date.now();
+        twitchWsLastMessageTimestampGauge.set(lastMessageAt / 1000);
+      }
 
       try {
         const msg = JSON.parse(raw.toString());
@@ -463,6 +474,8 @@ function connect(
             }
 
             boundSessionId = sessionId;
+            twitchWsConnectedGauge.set(1);
+            twitchWsLastMessageTimestampGauge.set(Date.now() / 1000);
             if (previousWs && previousWs !== socket) {
               log.info("switched to new EventSub session, closing previous socket", { session_id: sessionId });
               previousWs.close();
@@ -537,6 +550,11 @@ function connect(
                 message_id: messageId,
                 subscription_type: subscriptionType,
               });
+              twitchEventsReceivedTotal.inc({
+                transport: "conduit",
+                type: String(subscriptionType ?? "unknown"),
+                result: "duplicate",
+              });
               break;
             }
             try {
@@ -545,9 +563,19 @@ function connect(
               // Publishing failed — release the id so EventSub/webhook retry
               // delivery is not swallowed as a duplicate.
               releaseEventMessage(messageId);
+              twitchEventsReceivedTotal.inc({
+                transport: "conduit",
+                type: String(subscriptionType ?? "unknown"),
+                result: "error",
+              });
               throw err;
             }
             completeEventMessage(messageId);
+            twitchEventsReceivedTotal.inc({
+              transport: "conduit",
+              type: String(subscriptionType ?? "unknown"),
+              result: "published",
+            });
             break;
           }
           case "revocation":
@@ -560,6 +588,11 @@ function connect(
               msg.metadata?.message_id ?? randomUUID(),
               msg.payload?.subscription,
             );
+            twitchEventsReceivedTotal.inc({
+              transport: "conduit",
+              type: "revocation",
+              result: "published",
+            });
             break;
         }
       } catch (error) {
@@ -591,6 +624,7 @@ function connect(
       const previousSessionId = boundSessionId;
       ws = undefined;
       boundSessionId = undefined;
+      twitchWsConnectedGauge.set(0);
       if (reconnectingFrom === socket) {
         log.info("EventSub socket closed during reconnect handover", { code: numericCode, reason: closeReason });
         return;

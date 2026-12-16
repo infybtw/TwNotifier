@@ -6,6 +6,7 @@ import {
 } from "@twn/shared/gen/twn/kick/v1/eventsub";
 import { KICK_GRPC_PORT } from "./config";
 import logger from "./logger";
+import { grpcRequestDurationSeconds, grpcRequestsTotal } from "./metrics";
 import {
   deleteKickSubscriptionByIdDetailed,
   ensureKickMetadataSubscriptions,
@@ -46,25 +47,35 @@ function toServiceError(error: unknown): grpc.ServiceError {
 }
 
 function handle<Request, Response>(
+  method: string,
   fn: (request: Request) => Promise<Response>,
 ): grpc.handleUnaryCall<Request, Response> {
   return (call, callback) => {
+    const stopTimer = grpcRequestDurationSeconds.startTimer({ method });
     void fn(call.request).then(
-      (response) => callback(null, response),
-      (error) => callback(toServiceError(error)),
+      (response) => {
+        stopTimer();
+        grpcRequestsTotal.inc({ method, status: "ok" });
+        callback(null, response);
+      },
+      (error) => {
+        stopTimer();
+        grpcRequestsTotal.inc({ method, status: "error" });
+        callback(toServiceError(error));
+      },
     );
   };
 }
 
 const implementation: KickEventSubServiceServer = {
-  listSubscriptions: handle(async () => {
+  listSubscriptions: handle("listSubscriptions", async () => {
     log.info("subscription list requested by backend");
     const subscriptions = await getKickSubscriptions();
     log.info("subscription list returned to backend", { count: subscriptions.length });
     return { subscriptions: subscriptions.map(toProto) };
   }),
 
-  addSubscription: handle(async (request) => {
+  addSubscription: handle("addSubscription", async (request) => {
     const channelId = Number(request.channelId);
     log.info("subscription add requested by backend", { channel_id: channelId, no_retry: request.noRetry });
     const result = await subscribeToKickChannelOnlineDetailed(channelId, { noRetry: request.noRetry });
@@ -76,7 +87,7 @@ const implementation: KickEventSubServiceServer = {
     };
   }),
 
-  deleteSubscriptions: handle(async (request) => {
+  deleteSubscriptions: handle("deleteSubscriptions", async (request) => {
     log.info("subscription delete requested by backend", {
       count: request.ids.length,
       subscription_ids: request.ids,
@@ -106,7 +117,7 @@ const implementation: KickEventSubServiceServer = {
     };
   }),
 
-  reconcileSubscriptions: handle(async (request) => {
+  reconcileSubscriptions: handle("reconcileSubscriptions", async (request) => {
     const ids = channelIds(request.channelIds);
     log.info("subscription reconcile requested by backend", { channels: ids.length });
     const result = await reconcileKickSubscriptions(ids);
@@ -114,7 +125,7 @@ const implementation: KickEventSubServiceServer = {
     return result;
   }),
 
-  ensureMetadata: handle(async (request) => {
+  ensureMetadata: handle("ensureMetadata", async (request) => {
     const ids = channelIds(request.channelIds);
     log.info("subscription metadata ensure requested by backend", { channels: ids.length });
     await ensureKickMetadataSubscriptions(ids);
@@ -122,7 +133,7 @@ const implementation: KickEventSubServiceServer = {
     return { ok: true };
   }),
 
-  getStatus: handle(async () => {
+  getStatus: handle("getStatus", async () => {
     log.info("subscription status requested by backend");
     const subscriptions = await getKickSubscriptions();
     const status = {

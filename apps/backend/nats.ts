@@ -13,6 +13,7 @@ import {
 import { connect } from "@nats-io/transport-node";
 import { NATS_CONSUMER, NATS_EVENTS_STREAM, NATS_URL } from "./config";
 import logger from "./logger";
+import { natsEventDurationSeconds, natsEventsConsumedTotal } from "./metrics";
 
 const log = logger.getSubLogger({ name: "nats" });
 const decoder = new TextDecoder();
@@ -117,6 +118,7 @@ export async function ensureConsumer(handler: (subject: string, payload: unknown
           subject,
           error_message: error instanceof Error ? error.message : String(error),
         });
+        natsEventsConsumedTotal.inc({ subject, status: "term" });
         message.term();
         continue;
       }
@@ -131,9 +133,11 @@ export async function ensureConsumer(handler: (subject: string, payload: unknown
         bytes: message.data.length,
       });
 
+      const stopTimer = natsEventDurationSeconds.startTimer({ subject });
       try {
         await handler(subject, payload);
         message.ack();
+        natsEventsConsumedTotal.inc({ subject, status: "ack" });
       } catch (error) {
         log.error("event handling failed, scheduling redelivery", {
           subject,
@@ -141,7 +145,10 @@ export async function ensureConsumer(handler: (subject: string, payload: unknown
           redelivered: message.redelivered,
           delivery_count: message.info?.deliveryCount,
         });
+        natsEventsConsumedTotal.inc({ subject, status: "nak" });
         message.nak(10_000);
+      } finally {
+        stopTimer();
       }
     }
   })();

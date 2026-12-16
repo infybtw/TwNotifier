@@ -1,7 +1,8 @@
 import { HTTP_SERVER_PORT } from "./config";
 import { botStart } from "./bot/bot";
 import { migrateDB } from "./migrate";
-import { deleteExpiredWebSessions } from "./database/db";
+import { deleteExpiredWebSessions, getMetricsSnapshot } from "./database/db";
+import { registerDbMetricsCollector } from "./metrics";
 import { getKickAppToken } from "./kickAPI/auth";
 import { startHTTPServer } from "./handlers/http_handler";
 import { getAppToken } from "./twitchAPI/auth";
@@ -64,6 +65,7 @@ async function reconcileWithRetry(
 
 async function main(): Promise<void> {
   await migrateDB();
+  registerDbMetricsCollector(getMetricsSnapshot);
   await deleteExpiredWebSessions(new Date().toISOString());
   await withRetry("connectNats", () => connectNats(), { retries: 10, delayMs: 5_000 });
   await withRetry("botStart", () => botStart());
