@@ -187,6 +187,35 @@ services:
       - kick-eventsub
       - nats-exporter
       - postgres-exporter
+      - loki
+      - alloy
+
+  loki:
+    image: grafana/loki:latest
+    restart: unless-stopped
+    command: ["-config.file=/etc/loki/local-config.yaml"]
+    volumes:
+      - ./monitoring/loki/loki-config.yaml:/etc/loki/local-config.yaml:ro
+      - loki-data:/loki
+    networks:
+      - pg
+
+  alloy:
+    image: grafana/alloy:latest
+    restart: unless-stopped
+    command:
+      - "run"
+      - "--server.http.listen-addr=0.0.0.0:12345"
+      - "--storage.path=/var/lib/alloy/data"
+      - "/etc/alloy/config.alloy"
+    volumes:
+      - ./monitoring/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - alloy-data:/var/lib/alloy/data
+    networks:
+      - pg
+    depends_on:
+      - loki
 
   grafana:
     image: grafana/grafana:latest
@@ -206,12 +235,15 @@ services:
       - pg
     depends_on:
       - prometheus
+      - loki
 
 volumes:
   pgdata-prod:
   nats-data:
   dbx-data:
   prometheus-data:
+  loki-data:
+  alloy-data:
   grafana-data:
 
 networks:

@@ -59,7 +59,7 @@
       "targets": [
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
-          "expr": "up{job=~\"backend|twitch-eventsub|kick-eventsub|nats|postgres\"}",
+          "expr": "up{job=~\"backend|twitch-eventsub|kick-eventsub|nats|postgres|loki|alloy\"}",
           "legendFormat": "{{job}}",
           "refId": "A"
         }
@@ -679,6 +679,64 @@
       ],
       "title": "PostgreSQL Connections by State",
       "type": "timeseries"
+    },
+    {
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 50 },
+      "id": 104,
+      "panels": [],
+      "title": "Logs (Loki)",
+      "type": "row"
+    },
+    {
+      "datasource": { "type": "loki", "uid": "loki" },
+      "fieldConfig": {
+        "defaults": {
+          "custom": { "drawStyle": "bars", "fillOpacity": 65, "stacking": { "mode": "normal" } },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 7, "w": 10, "x": 0, "y": 51 },
+      "id": 40,
+      "options": {
+        "legend": { "displayMode": "list", "placement": "bottom" },
+        "tooltip": { "mode": "multi" }
+      },
+      "targets": [
+        {
+          "datasource": { "type": "loki", "uid": "loki" },
+          "expr": "sum by (service, level) (count_over_time({service=~\"backend|twitch-eventsub|kick-eventsub\", level=~\"warn|error\"}[5m]))",
+          "legendFormat": "{{service}} [{{level}}]",
+          "refId": "A"
+        }
+      ],
+      "title": "Warnings & Errors Count (5m)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "loki", "uid": "loki" },
+      "gridPos": { "h": 7, "w": 14, "x": 10, "y": 51 },
+      "id": 41,
+      "options": {
+        "dedupStrategy": "none",
+        "enableLogDetails": true,
+        "prettifyLogMessage": true,
+        "showCommonLabels": false,
+        "showLabels": true,
+        "showTime": true,
+        "sortOrder": "Descending",
+        "wrapLogMessage": true
+      },
+      "targets": [
+        {
+          "datasource": { "type": "loki", "uid": "loki" },
+          "expr": "{service=~\"backend|twitch-eventsub|kick-eventsub\", level=~\"warn|error\"}",
+          "refId": "A"
+        }
+      ],
+      "title": "Recent Warnings & Errors",
+      "type": "logs"
     }
   ],
   "refresh": "30s",
